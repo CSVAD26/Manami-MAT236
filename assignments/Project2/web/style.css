@@ -1,0 +1,55 @@
+:root { color-scheme: dark; font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; color: #d5e3ef; background: #030711; }
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; }
+#scene { position: fixed; inset: 0; }
+canvas { display: block; }
+#timeline { position: fixed; bottom: 0; left: 0; right: 0; padding: 56px 5vw 28px; background: linear-gradient(transparent, #030711e6 65%); }
+.date { text-align: center; white-space: nowrap; pointer-events: none; }
+#date { display: block; font-size: clamp(26px, 3vw, 42px); font-weight: 300; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+#place { display: block; margin-top: 9px; color: #e2ecf6; font-size: clamp(18px, 2vw, 27px); font-weight: 500; letter-spacing: .04em; }
+.scrubber { display: flex; align-items: center; gap: 16px; margin-top: 28px; }
+.scrubber span { font-size: 12px; letter-spacing: .1em; color: #91a7bc; }
+#time { width: 100%; height: 18px; margin: 0; accent-color: #a3c3dc; cursor: pointer; }
+#vr { position: fixed; top: 22px; right: 24px; }
+#vr button, #vr a { position: static !important; width: auto !important; padding: 9px 15px !important; font: 10px system-ui !important; border: 1px solid #60768e !important; border-radius: 22px !important; background: #07132388 !important; }
+#vr [hidden] { display: none !important; }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; background: #030711; color: #92adc3; font-size: 12px; letter-spacing: .14em; }
+#loading[hidden] { display: none; }
+@media (max-width: 760px) { #timeline { padding: 40px 20px 24px; padding-bottom: max(24px, env(safe-area-inset-bottom)); } .scrubber { gap: 10px; margin-top: 22px; } .scrubber span { font-size: 10px; } }
+/* A quiet film-like overlay; the globe remains the only main view. */
+.date { text-shadow: 0 2px 24px #02050d, 0 0 50px #02050d; }
+#date { color: #a9c3d8; font-size: clamp(28px, 3.2vw, 46px); font-weight: 300; letter-spacing: .18em; }
+#place { color: #b7cddd; font-size: clamp(18px, 2vw, 28px); font-weight: 400; letter-spacing: .08em; }
+#timeline { background: linear-gradient(transparent, #02050de0 75%); }
+#time { appearance: none; -webkit-appearance: none; height: 24px; background: transparent; outline-offset: 7px; }
+#time::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(to right, #abd9ed var(--progress, 0%), #526a7b60 var(--progress, 0%)); }
+#time::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; margin-top: -4.5px; border: 1px solid #ecfaff; background: #c5e9f9; box-shadow: 0 0 15px #91dbff99; }
+#time::-moz-range-track { height: 2px; background: #526a7b60; }
+#time::-moz-range-progress { height: 2px; background: #abd9ed; }
+#time::-moz-range-thumb { width: 11px; height: 11px; border: 1px solid #ecfaff; border-radius: 50%; background: #c5e9f9; box-shadow: 0 0 15px #91dbff99; }
+.arriving { animation: arrival 1.8s ease-out; }
+@keyframes arrival { from { opacity: .2; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
+@media (prefers-reduced-motion: reduce) { .arriving { animation: none; } }
+#song-panel { position: fixed; top: 78px; right: 5vw; width: 280px; padding: 20px; background: linear-gradient(120deg, #02050de8, #02050d90); border-top: 1px solid #7eb8d638; }
+.eyebrow { font-size: 10px; letter-spacing: .13em; color: #94b4cb; margin: 0 0 12px; }
+#top-link { display: block; color: #f0f6fc; text-decoration: none; }
+#top-title { display: block; font-size: 18px; line-height: 1.4; font-weight: 400; }
+#top-artist { display: block; font-size: 12px; color: #a8bfd1; margin-top: 7px; }
+#top-hours { font-size: 10px; color: #8aa1b7; margin: 10px 0 0; }
+@media (max-width: 760px) {
+  #song-panel { top: 58px; right: 20px; width: 235px; padding: 12px 16px; }
+  #top-title { font-size: 14px; }
+}
+
+/* Compact Spotify player with playback controls always visible. */
+#spotify-player { margin-top: 18px; }
+#player-frame iframe { display: block; border: 0; border-radius: 12px; }
+.player-note { color: #91a9bc; font-size: 11px; line-height: 1.5; margin: 10px 0 0; }
+#song-panel { width: 330px; max-height: calc(100dvh - 115px); overflow-y: auto; }
+@media (max-width: 760px) {
+  #song-panel { top: 55px; right: 8px; width: min(330px, calc(100vw - 16px)); padding: 12px; max-height: 58dvh; }
+}
+
+#view-hint { text-align: center; margin: 14px 0 0; color: #88a5ba; font-size: 10px; letter-spacing: .06em; pointer-events: none; }
+#scene canvas { touch-action: none; cursor: grab; }
+#scene canvas:active { cursor: grabbing; }

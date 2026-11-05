@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An evolving atlas of places and music.">
+  <title>Music Orbit</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+  <main id="scene" aria-label="An autoplaying globe of listening history"></main>
+  <aside id="song-panel" aria-label="Top song for the selected year">
+    <p id="song-year" class="eyebrow"></p>
+    <a id="top-link" target="_blank" rel="noopener"><strong id="top-title"></strong><span id="top-artist"></span></a>
+    <p id="top-hours"></p>
+    <div id="spotify-player">
+      <div id="player-frame"></div>
+      <p id="player-note" class="player-note">Press ▶ in Spotify to play.</p>
+    </div>
+  </aside>
+  <section id="timeline" aria-label="Selected date">
+    <div class="date"><span id="date"></span><span id="place"></span></div>
+    <p id="view-hint">Drag to rotate · Scroll or pinch to zoom</p>
+    <div class="scrubber"><span id="first-year"></span><input id="time" type="range" min="0" max="1" value="0" aria-label="Selected date"><span id="last-year"></span></div>
+  </section>
+  <div id="loading" role="status">Preparing your listening atlas…</div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

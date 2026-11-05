@@ -108,3 +108,51 @@ private keys, JWT-like strings and personal home paths without printing them.
 It supplements manual review; it cannot prove arbitrary content is anonymous.
 Ignored files can still be served by a local web server or copied into a build.
 Do not publish a private build or serve the repository root as a public website.
+
+## Web app
+
+The browser app uses Three.js with plain JavaScript and CSS, without npm or a
+framework. Vendored Three.js files include their license. The globe background
+is rendered from public land geometry; it contains no personal locations.
+
+Create an ignored `data/manual/city_coordinates.csv` with the columns
+`city,latitude,longitude`. Supply public city-center coordinates for each city
+label used in your local locations CSV; these are schematic positions, not addresses.
+Create an ignored `data/manual/spotify_playback.csv` with the columns
+`year,spotify_track_id,artist,track,start_seconds`. The playback file controls the
+starting offset only when its ID matches the selected year's top song.
+
+Copy or symlink `data/visualization/listening.json` to `web/data/listening.json`.
+Then build and serve the display directory locally:
+
+```sh
+python3 web/build.py
+python3 -m http.server 8000 --directory web/dist --bind 127.0.0.1
+```
+
+Open `http://localhost:8000/`. The build exports playback offsets and city
+coordinates into ignored `web/data/` files. It does not modify the input CSVs.
+The resulting `web/dist/` includes personal data and must remain private.
+
+The UTC timeline advances automatically at 30 days per 3.5 seconds. Dragging the
+slider selects a date and temporarily pauses advancement. Mouse/touch controls
+rotate and zoom the globe; a city change starts a camera transition. Dot sizes
+accumulate listening duration per city and normalized artist/title identity.
+Only tracks with at least 30 seconds across mapped history are displayed; this
+threshold uses the full dataset, while dot size uses only elapsed listening time.
+Daily arrivals are visual effects, not actual travel trajectories. Unknown cities
+are not assigned coordinates or drawn at invented locations.
+
+The top-song panel uses full-year listening duration. Its official Spotify embed
+attempts to switch tracks when the year changes, using the local playback offsets.
+Playback confirmation comes from Spotify events rather than assuming `play()`
+succeeded. Browser permissions, preview availability and Spotify behavior can limit
+playback; the app does not download or redistribute audio.
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_*.py'
+node scripts/test_color_map.mjs
+node scripts/test_daily_cloud.mjs
+node scripts/test_music_insights.mjs
+node scripts/test_spotify_player.mjs
+```
