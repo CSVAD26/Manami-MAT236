@@ -33,3 +33,31 @@ Thumbs.db
 # Editor files
 .vscode/
 .idea/
+
+
+# Private source exports and event-level data
+/assignments/Project2/data/spotify/raw/
+/assignments/Project2/data/instagram/raw/
+/assignments/Project2/docs/
+/assignments/Project2/data/instagram/
+/assignments/Project2/data/reccobeats/
+/assignments/Project2/data/visualization/
+/assignments/Project2/web/data/
+/assignments/Project2/data/spotify/processed/listening_records.jsonl
+/assignments/Project2/data/spotify/processed/track_catalog.csv
+/assignments/Project2/data/spotify/processed/audio_features_test.json
+/assignments/Project2/data/instagram/processed/instagram_location_evidence.csv
+__pycache__/
+
+# Project2: all personal inputs, derived data and review reports stay local.
+/assignments/Project2/data/
+/assignments/Project2/web/data/
+/assignments/Project2/docs/
+/assignments/Project2/raw_insta/
+/assignments/Project2/Spotify Extended Streaming History/
+/assignments/Project2/web/.openai/
+/assignments/Project2/visualization/image*.png
+
+# Also exclude local symlinks to private directories.
+/assignments/Project2/data
+/assignments/Project2/web/data
