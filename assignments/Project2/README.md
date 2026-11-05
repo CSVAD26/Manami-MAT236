@@ -156,3 +156,52 @@ node scripts/test_daily_cloud.mjs
 node scripts/test_music_insights.mjs
 node scripts/test_spotify_player.mjs
 ```
+
+## WebXR / Quest prototype
+
+The immersive implementation currently uses VR (`immersive-vr`), not AR or
+passthrough. The browser globe remains available alongside an experimental inner
+sphere: the viewer sits at its center, with the map surrounding them.
+
+- `?view=globe` selects the globe.
+- `?view=surround` selects the inner sphere.
+- Without an override, desktop uses the globe and entering VR selects surround.
+
+The surround view follows the viewer's position without following head rotation.
+City changes reorient the map smoothly. Daily light particles arrive from multiple
+rear directions toward a shared point near the city, then settle into cumulative
+song clouds. Both views share the data, color mapping and Spotify implementation.
+These directions and paths are visual effects, not measured physical movement.
+
+For a local Quest test, enable developer mode and USB debugging, authorize the
+computer, and run the server above. Then forward the port:
+
+```sh
+adb devices
+adb reverse tcp:8000 tcp:8000
+```
+
+Open `http://localhost:8000/?view=surround` in Quest Browser and select ENTER VR.
+WebXR requires a secure context; the USB-forwarded localhost URL supports local
+experiments without publishing the data. Do not use a public tunnel for private data.
+
+Hand input is requested as an optional feature. With hand tracking enabled on the
+headset, one pinch rotates; two closed-hand grabs scale. Input is temporarily
+suspended during city transitions and panel interaction. No hand poses are saved
+or sent. If no hand poses arrive, the automatic scene still runs. The in-VR panel
+provides timeline seeking, Spotify play/pause and an exit-to-browser player action.
+
+Known device limitations: hand tracking has not been confirmed in the current
+Quest session. Spotify plays in the normal browser but can stop on VR entry or
+track changes; the VR controls do not reliably restore it. Unit tests do not verify
+headset permissions, audio focus, native media playback or gesture comfort.
+
+```sh
+node scripts/test_hand_controls.mjs
+node scripts/test_vr_panel.mjs
+node scripts/test_surround_map.mjs
+```
+
+This branch is organized as preprocessing, browser app, then WebXR prototype.
+Older local experiment branches contain unsanitized historical notes; do not push
+those branches or use `git push --all`. No remote upload is required for local testing.

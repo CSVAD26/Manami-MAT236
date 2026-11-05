@@ -1,9 +1,18 @@
 import * as THREE from 'three';
+import { VRButton } from './vendor/VRButton.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { summarizeMusic, updateYearPanel } from './music-insights.mjs';
 import { createDailyCloud } from './daily-cloud.mjs';
+import { createHandControls } from './hand-controls.mjs';
+import { createVRPanel } from './vr-panel.mjs';
 import { createSpotifyPlayer } from './spotify-player.mjs';
+import { createWorldTexture } from './world-texture.mjs';
+import { createSurroundMap } from './surround-map.mjs';
 
+const requestedView = new URLSearchParams(location.search).get('view');
+const previewSurround = requestedView === 'surround';
+const immersiveSurround = requestedView !== 'globe';
+document.querySelector(`#view-switch a[href="?view=${previewSurround ? 'surround' : 'globe'}"]`)?.setAttribute('aria-current', 'page');
 // Change this to set the pace of the film.
 const SECONDS_PER_MONTH = 3.5;
 const SPOTIFY_START_SECONDS = 30; // Trial offset; not an automatically detected chorus.
@@ -19,17 +28,25 @@ const camera = new THREE.PerspectiveCamera(43, innerWidth / innerHeight, .05, 10
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.xr.enabled = true;
 $('scene').appendChild(renderer.domElement);
+const vrButton = VRButton.createButton(renderer, { optionalFeatures: ['hand-tracking'] });
+$('vr').appendChild(vrButton);
+// Keep the film free of controls on browsers without immersive VR.
+if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then(ok => { vrButton.hidden = !ok; });
+else vrButton.hidden = true;
 const world = new THREE.Group(); world.position.set(0, 1.5, -4); scene.add(world);
 const handView = new THREE.Group(); world.add(handView);
 const globe = new THREE.Group(); handView.add(globe);
+const handControls = createHandControls(renderer.xr, scene, handView);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(world.position);
 controls.enablePan = false;
 controls.enableDamping = false; // Stop as soon as the user releases the globe.
 controls.rotateSpeed = .55; controls.zoomSpeed = .8;
 controls.minDistance = 3.2; controls.maxDistance = 14;
-const homeView = () => new THREE.Vector3(0, 1.5, innerWidth < innerHeight ? 2.6 : 1.2);
+const homeView = () => new THREE.Vector3(0, 1.5, previewSurround ? 0 : innerWidth < innerHeight ? 2.6 : 1.2);
+controls.enabled = !previewSurround;
 const cityCameraFrom = new THREE.Spherical();
 const cityCameraOffset = new THREE.Vector3();
 let viewInitialized = false, savedDesktopView;
@@ -69,28 +86,7 @@ for (const [x, y, color] of [[-9, 6, '#173369'], [10, -3, '#3a1d55']]) {
 }
 
 function buildEarth(land) {
-  const canvas = document.createElement('canvas'); canvas.width = 2048; canvas.height = 1024;
-  const c = canvas.getContext('2d');
-  c.fillStyle = '#02070e'; c.fillRect(0, 0, 2048, 1024);
-  c.strokeStyle = '#0a1620'; c.lineWidth = 1;
-  for (let x = 0; x <= 2048; x += 2048 / 24) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 1024); c.stroke(); }
-  for (let y = 0; y <= 1024; y += 1024 / 12) { c.beginPath(); c.moveTo(0, y); c.lineTo(2048, y); c.stroke(); }
-  c.fillStyle = '#0c1c25'; c.strokeStyle = '#24424d';
-  for (const feature of land.features) {
-    const polygons = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
-    for (const polygon of polygons) {
-      c.beginPath();
-      for (const ring of polygon) {
-        ring.forEach(([lon, lat], i) => {
-          const x = (lon + 180) / 360 * 2048, y = (90 - lat) / 180 * 1024;
-          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
-        });
-        c.closePath();
-      }
-      c.fill('evenodd'); c.stroke();
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+  const texture = createWorldTexture(land);
   globe.add(new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 96, 64), new THREE.MeshPhongMaterial({ map: texture, specular: '#000000', shininess: 0 })));
   const atmosphere = new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color('#42d6ed') } },
@@ -160,12 +156,20 @@ async function init() {
   buildEarth(land);
   const { routes, markers } = buildRoutes(data.locations);
   if (!data.daily_listening) throw new Error('Rebuild the dataset to include daily listening records');
-  const cloud = createDailyCloud(data, cityPoints, RADIUS, glow); globe.add(cloud.group);
+  const globeCloud = createDailyCloud(data, cityPoints, RADIUS, glow); globe.add(globeCloud.group);
+  const surround = createSurroundMap(data, land, cityPoints, glow);
+  const mapHandView = new THREE.Group(); mapHandView.add(surround.group); scene.add(mapHandView);
+  const mapHands = createHandControls(renderer.xr, scene, mapHandView);
+  let surroundActive = previewSurround, modeInitialized = false, mapJourney = 1, lastSession = null;
+  const activeCloud = () => surroundActive ? surround.cloud : globeCloud;
   const viewerPosition = new THREE.Vector3(), viewerOrientation = new THREE.Quaternion();
   function updateArrivalView(frame) {
     const pose = renderer.xr.isPresenting && frame?.getViewerPose(renderer.xr.getReferenceSpace());
-    if (pose) cloud.setView(pose.transform.position, pose.transform.orientation);
-    else cloud.setView(camera.getWorldPosition(viewerPosition), camera.getWorldQuaternion(viewerOrientation));
+    const cloud = activeCloud();
+    const position = pose ? pose.transform.position : camera.getWorldPosition(viewerPosition);
+    const orientation = pose ? pose.transform.orientation : camera.getWorldQuaternion(viewerOrientation);
+    if (surroundActive) mapHandView.position.copy(position); // Stay at the centre of the enclosing sphere.
+    cloud.setView(position, orientation);
   }
 
   const rowsByMonth = new Map();
@@ -204,6 +208,21 @@ async function init() {
   let dragging = false, previousTime;
   let targetX = .3, targetY = 0, targetZoom = 1.62, lastCity = '', journeyStart = -Infinity;
   let fromX = 0, fromY = 0, rotationDelta = 0, fromScale = 1.62;
+  const vrPanel = createVRPanel(renderer.xr, scene, {
+    onPlay() { spotify.toggle(); },
+    onOpenPlayer() {
+      $('player-note').textContent = 'Press Spotify ▶ here, then enter VR again.';
+      renderer.xr.getSession()?.end().catch(() => {
+        $('player-note').textContent = 'Exit VR and press Spotify ▶ in the browser.';
+      });
+    },
+    onScrubStart() { dragging = true; },
+    onSeek(progress) {
+      day = Math.round(progress * lastDay);
+      showDate(false);
+    },
+    onScrubEnd() { dragging = false; resumeAt = performance.now() + 3500; },
+  });
 
   function showDate(animate = true) {
     const date = new Date(startTime + Math.floor(day) * DAY_MS).toISOString().slice(0, 10);
@@ -216,7 +235,6 @@ async function init() {
       updateYearPanel(year, stats);
       updatePlayer(stats?.top);
     }
-    cloud.seek(date, animate && !reducedMotion, performance.now() / 1000);
     const place = data.locations.find(p => p.start_date <= date && (!p.end_date_exclusive || date < p.end_date_exclusive));
     const visitedRoutes = routes.filter(route => route.date <= date);
     const latestRoute = visitedRoutes.at(-1);
@@ -238,6 +256,7 @@ async function init() {
       targetX = THREE.MathUtils.degToRad(focus[0]); targetY = THREE.MathUtils.degToRad(-90 - focus[1]);
       if (lastCity !== place.city) {
         if (lastCity) {
+          handControls.beginRecenter();
           journeyStart = performance.now() / 1000;
           fromX = globe.rotation.x; fromY = globe.rotation.y; fromScale = world.scale.x;
           cityCameraFrom.setFromVector3(cityCameraOffset.copy(camera.position).sub(world.position));
@@ -247,6 +266,9 @@ async function init() {
         $('place').classList.remove('arriving'); void $('place').offsetWidth; $('place').classList.add('arriving');
       }
     }
+    const seconds = performance.now() / 1000;
+    if (surround.setDate(date, place, seconds)) mapHands.beginRecenter();
+    activeCloud().seek(date, animate && !reducedMotion, seconds);
     $('date').textContent = date.replaceAll('-', ' / ');
     $('place').textContent = label;
     $('time').value = Math.floor(day);
@@ -266,10 +288,51 @@ async function init() {
     day = Number(event.target.value); resumeAt = performance.now() + 3500;
     showDate(false);
   });
+  function activateView(frame) {
+    const next = previewSurround || (renderer.xr.isPresenting && immersiveSurround);
+    const session = renderer.xr.getSession();
+    if (modeInitialized && next === surroundActive && session === lastSession) return;
+    lastSession = session;
+    modeInitialized = true; surroundActive = next;
+    world.visible = !next; mapHandView.visible = next;
+    handControls.reset(); mapHands.reset();
+    if (next) {
+      const pose = renderer.xr.isPresenting && frame?.getViewerPose(renderer.xr.getReferenceSpace());
+      const eye = pose ? pose.transform.position : camera.getWorldPosition(viewerPosition);
+      const orientation = pose ? pose.transform.orientation : camera.getWorldQuaternion(viewerOrientation);
+      mapHandView.position.copy(eye);
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(orientation);
+      surround.setHeading(Math.atan2(-forward.x, -forward.z));
+      const place = data.locations.find(p => p.start_date <= lastDate && (!p.end_date_exclusive || lastDate < p.end_date_exclusive));
+      surround.setDate(lastDate, place, performance.now() / 1000, true);
+    }
+    activeCloud().seek(lastDate || first, false, performance.now() / 1000);
+  }
+  let mapPointer;
+  renderer.domElement.addEventListener('pointerdown', event => {
+    if (!previewSurround || renderer.xr.isPresenting || mapJourney < 1) return;
+    mapPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    renderer.domElement.setPointerCapture(event.pointerId);
+  });
+  renderer.domElement.addEventListener('pointermove', event => {
+    if (!mapPointer || mapPointer.id !== event.pointerId || mapJourney < 1) return;
+    mapHandView.rotation.y -= (event.clientX - mapPointer.x) * .004;
+    mapHandView.rotation.x = THREE.MathUtils.clamp(mapHandView.rotation.x + (event.clientY - mapPointer.y) * .003, -.6, .6);
+    mapPointer.x = event.clientX; mapPointer.y = event.clientY;
+  });
+  const releaseMap = () => { mapPointer = null; };
+  renderer.domElement.addEventListener('pointerup', releaseMap);
+  renderer.domElement.addEventListener('pointercancel', releaseMap);
+  renderer.domElement.addEventListener('wheel', event => {
+    if (!previewSurround || renderer.xr.isPresenting || mapJourney < 1) return;
+    event.preventDefault();
+    mapHandView.scale.setScalar(THREE.MathUtils.clamp(mapHandView.scale.x * Math.exp(event.deltaY * .001), .4, 1.2));
+  }, { passive: false });
   updateArrivalView();
   showDate(); globe.rotation.set(targetX, targetY, 0); world.scale.setScalar(reducedMotion ? 1.8 : targetZoom);
   $('loading').hidden = true;
   renderer.setAnimationLoop((time, frame) => {
+    activateView(frame);
     updateArrivalView(frame);
     const dt = previousTime === undefined ? 0 : Math.min((time - previousTime) / 1000, .1); previousTime = time;
     if (!dragging && time >= resumeAt) {
@@ -291,13 +354,14 @@ async function init() {
     }
     // All transforms stop exactly at arrival. Only a city change starts a shot.
     if (journey < 1) {
+      handControls.recenter(THREE.MathUtils.smoothstep(journey, 0, 1));
       const turn = THREE.MathUtils.smoothstep(journey, .2, .8);
       globe.rotation.set(THREE.MathUtils.lerp(fromX, targetX, turn), fromY + rotationDelta * turn, 0);
       const pullBack = THREE.MathUtils.smoothstep(journey, 0, .25);
       const closeUp = THREE.MathUtils.smoothstep(journey, .65, 1);
       const zoom = THREE.MathUtils.lerp(fromScale, 1.02, pullBack) + (targetZoom - 1.02) * closeUp;
       world.scale.setScalar(reducedMotion ? 1.8 : zoom);
-      if (!renderer.xr.isPresenting) {
+      if (!renderer.xr.isPresenting && !surroundActive) {
         const t = THREE.MathUtils.smoothstep(journey, 0, 1);
         const angle = Math.atan2(Math.sin(-cityCameraFrom.theta), Math.cos(-cityCameraFrom.theta));
         cityCameraOffset.setFromSphericalCoords(
@@ -312,10 +376,26 @@ async function init() {
       globe.rotation.set(targetX, targetY, 0);
       world.scale.setScalar(reducedMotion ? 1.8 : targetZoom);
     }
-    controls.enabled = journey === 1 && !renderer.xr.isPresenting;
+    mapJourney = surround.update(seconds);
+    if (mapJourney < 1) mapHands.recenter(mapJourney);
+    const musicState = spotify.getState();
+    vrPanel.setState({
+      date: $('date').textContent, place: $('place').textContent,
+      track: selectedTrack?.track, artist: selectedTrack?.artist,
+      firstYear: first.slice(0, 4), lastYear: new Date(endTime).getUTCFullYear(),
+      progress: Math.min(day / lastDay, 1), playing: musicState.playing,
+      available: musicState.available,
+      status: $('player-note').textContent,
+    });
+    const usingPanel = vrPanel.update(frame);
+    handControls.update(surroundActive ? undefined : frame, renderer.xr.isPresenting && !surroundActive && journey === 1 && !usingPanel);
+    mapHands.update(surroundActive ? frame : undefined, renderer.xr.isPresenting && surroundActive && mapJourney === 1 && !usingPanel);
+    controls.enabled = journey === 1 && !renderer.xr.isPresenting && !surroundActive;
     if (controls.enabled) controls.update();
-    $('view-hint').textContent = journey < 1 ? 'Moving to the next city…' : 'Drag to rotate · Scroll or pinch to zoom';
-    cloud.update(seconds, reducedMotion);
+    const moving = surroundActive ? mapJourney < 1 : journey < 1;
+    $('view-hint').textContent = moving ? 'Moving to the next city…' : surroundActive
+      ? 'Drag to look around · Scroll to adjust distance' : 'Drag to rotate · Scroll or pinch to zoom';
+    activeCloud().update(seconds, reducedMotion);
     renderer.render(scene, camera);
   });
 }
@@ -326,5 +406,15 @@ function resize() {
   if (!viewInitialized) { camera.position.copy(homeView()); viewInitialized = true; }
   controls.update();
 }
+renderer.xr.addEventListener('sessionstart', () => {
+  handControls.reset();
+  savedDesktopView = { position: camera.position.clone(), quaternion: camera.quaternion.clone() };
+  controls.enabled = false; camera.position.set(0, 0, 0); camera.quaternion.identity();
+});
+renderer.xr.addEventListener('sessionend', () => {
+  handControls.reset();
+  if (savedDesktopView) { camera.position.copy(savedDesktopView.position); camera.quaternion.copy(savedDesktopView.quaternion); }
+  cityCameraFrom.setFromVector3(cityCameraOffset.copy(camera.position).sub(world.position)); resize();
+});
 addEventListener('resize', resize); resize();
 init().catch(error => { $('loading').textContent = error.message; console.error(error); });

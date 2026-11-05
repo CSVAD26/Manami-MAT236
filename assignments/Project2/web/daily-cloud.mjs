@@ -17,7 +17,7 @@ function songKey(track, index) {
   return artist && title ? JSON.stringify([artist, title]) : `id:${track.spotify_track_id || index}`;
 }
 
-export function createDailyCloud(data, cityPoints, radius, glow, minimumListeningMs = 30000) {
+export function createDailyCloud(data, cityPoints, radius, glow, minimumListeningMs = 30000, layout = null) {
   const group = new THREE.Group(), entries = [], slots = new Map(), events = [];
   const periods = new Map(data.locations.map(p => [p.period_id, p]));
   const up = new THREE.Vector3(0, 1, 0);
@@ -53,12 +53,20 @@ export function createDailyCloud(data, cityPoints, radius, glow, minimumListenin
       const x = THREE.MathUtils.clamp(rawX + (random(i, 23) - .5) * .08, -.99, .99);
       const section = Math.sqrt(1 - x * x) * Math.sqrt(random(i, 41));
       const angle = random(i, 43) * Math.PI * 2;
-      const position = normal.clone().multiplyScalar(radius + .16)
+      let position = normal.clone().multiplyScalar(radius + .16)
         .addScaledVector(east, x * .13)
         .addScaledVector(north, Math.cos(angle) * section * .13)
         .addScaledVector(normal, Math.sin(angle) * section * .13);
+      let arrivalTarget = null;
+      if (layout) {
+        const basis = layout.basis(point[0], point[1]);
+        normal.copy(basis.normal); east.copy(basis.east); north.copy(basis.north);
+        position = basis.position.clone().addScaledVector(normal, .35 + Math.sin(angle) * section * .22)
+          .addScaledVector(east, x * .28).addScaledVector(north, Math.cos(angle) * section * .28);
+        if (layout.converge) arrivalTarget = basis.position.clone().addScaledVector(normal, .6);
+      }
       slots.set(key, entries.length);
-      entries.push({ position, normal, east, north, color: new THREE.Color(track.color), ms: 0 });
+      entries.push({ position, arrivalTarget, normal, east, north, color: new THREE.Color(track.color), ms: 0 });
     }
     // Multiple connection countries on the same day still make one city/song arrival.
     const slot = slots.get(key), eventKey = `${row.date}:${slot}`;
@@ -110,7 +118,7 @@ export function createDailyCloud(data, cityPoints, radius, glow, minimumListenin
   }
   function settle(event) {
     const entry = entries[event.slot]; entry.ms += event.ms;
-    transform.position.copy(entry.position); transform.scale.setScalar(sizeFor(entry.ms)); transform.updateMatrix();
+    transform.position.copy(entry.position); transform.scale.setScalar(sizeFor(entry.ms) * (layout?.sizeScale || 1)); transform.updateMatrix();
     settled.setMatrixAt(event.slot, transform.matrix);
     lights.attributes.position.setXYZ(event.slot, entry.position.x, entry.position.y, entry.position.z);
     settled.count = Math.max(settled.count, event.slot + 1);
@@ -125,13 +133,14 @@ export function createDailyCloud(data, cityPoints, radius, glow, minimumListenin
       .addScaledVector(entry.east, Math.cos(angle) * width).addScaledVector(entry.north, Math.sin(angle) * width);
     const flight = { ...event, start, born: clock + random(seed, 83) * .06, duration: .65 + random(seed, 89) * .3 };
     if (viewer) {
-      const side = (random(seed, 97) < .5 ? -1 : 1) * (.7 + random(seed, 101) * .7);
-      const height = .3 + random(seed, 103) * .8;
-      flight.startWorld = viewer.position.clone().addScaledVector(viewer.forward, -(.8 + random(seed, 107)))
+      const azimuth = random(seed, 97) * Math.PI * 2, spread = .9 + random(seed, 101) * 1.2;
+      const side = layout?.converge ? Math.cos(azimuth) * spread : (random(seed, 97) < .5 ? -1 : 1) * (.7 + random(seed, 101) * .7);
+      const height = layout?.converge ? Math.sin(azimuth) * spread : .3 + random(seed, 103) * .8;
+      flight.startWorld = viewer.position.clone().addScaledVector(viewer.forward, -(.8 + random(seed, 107) * (layout?.converge ? 1.5 : 1)))
         .addScaledVector(viewer.right, side).addScaledVector(viewer.up, height);
       flight.controlWorld = viewer.position.clone().addScaledVector(viewer.forward, .6)
         .addScaledVector(viewer.right, side).addScaledVector(viewer.up, height);
-      flight.duration = 1.4 + random(seed, 89) * .5;
+      flight.duration = layout?.converge ? 1.8 + random(seed, 89) * .6 : 1.4 + random(seed, 89) * .5;
     }
     flights.push(flight);
   }
@@ -151,14 +160,19 @@ export function createDailyCloud(data, cityPoints, radius, glow, minimumListenin
   }
   const head = new THREE.Vector3(), tail = new THREE.Vector3(), direction = new THREE.Vector3();
   function flightPoint(flight, t, out) {
-    const target = entries[flight.slot].position;
+    const entry = entries[flight.slot], target = entry.arrivalTarget || entry.position;
+    // Every song first crosses the same city focus, then takes its settled place.
+    if (entry.arrivalTarget) {
+      if (t >= .85) return out.lerpVectors(target, entry.position, THREE.MathUtils.smoothstep(t, .85, 1));
+      t /= .85;
+    }
     if (!flight.control) return out.lerpVectors(flight.start, target, t);
     out.lerpVectors(flight.start, flight.control, t);
     curvePoint.lerpVectors(flight.control, target, t);
     out.lerp(curvePoint, t);
     // A manually rotated globe may put the destination on the far side.
     // Keep the decorative curve outside Earth even in that view.
-    if (out.length() < radius + .02) out.setLength(radius + .02);
+    if (!layout && out.length() < radius + .02) out.setLength(radius + .02);
     return out;
   }
   function update(seconds, instant = false) {
@@ -178,7 +192,7 @@ export function createDailyCloud(data, cityPoints, radius, glow, minimumListenin
       }
       const progress = THREE.MathUtils.smoothstep(t, 0, 1);
       flightPoint(flight, progress, head);
-      transform.position.copy(head); transform.scale.setScalar(Math.max(.0025, sizeFor(flight.ms) * 1.4)); transform.updateMatrix();
+      transform.position.copy(head); transform.scale.setScalar(Math.max(.0025, sizeFor(flight.ms) * 1.4) * (layout?.sizeScale || 1)); transform.updateMatrix();
       flying.setMatrixAt(count, transform.matrix); flying.setColorAt(count, entry.color);
       if (flight.control) flightPoint(flight, Math.max(0, progress - .05), tail);
       else {

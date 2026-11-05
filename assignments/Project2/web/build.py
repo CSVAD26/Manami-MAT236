@@ -35,7 +35,7 @@ with (ROOT.parent / 'data/manual/city_coordinates.csv').open(newline='', encodin
 
 out = ROOT / 'dist'
 out.mkdir(exist_ok=True)
-for name in ['index.html', 'style.css', 'app.js', 'color-map.mjs', 'music-insights.mjs', 'daily-cloud.mjs', 'spotify-player.mjs']:
+for name in ['index.html', 'style.css', 'app.js', 'music-insights.mjs', 'daily-cloud.mjs', 'hand-controls.mjs', 'vr-panel.mjs', 'spotify-player.mjs', 'surround-map.mjs', 'world-texture.mjs']:
     shutil.copy2(ROOT / name, out / name)
 for name in ['assets', 'vendor', 'data']:
     shutil.copytree(ROOT / name, out / name, dirs_exist_ok=True)
