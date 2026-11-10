@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../web/vendor/three.module.js';
-import { createVRPanel, panelControl, timelineValue } from '../web/vr-panel.mjs';
+import { createVRPanel, panelControl, timelineValue } from '../web/xr/vr-panel.mjs';
 
 const uv = (x, y) => new THREE.Vector2(x / 1080, 1 - y / 400);
 assert.equal(panelControl(uv(100, 266)), 'play');

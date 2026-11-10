@@ -1,20 +1,20 @@
 import * as THREE from 'three';
 import { VRButton } from './vendor/VRButton.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { summarizeMusic, updateYearPanel } from './music-insights.mjs';
+import { getYearlyTopSongs, updateYearPanel } from './top-songs.mjs';
 import { createDailyCloud } from './daily-cloud.mjs';
-import { createHandControls } from './hand-controls.mjs';
-import { createVRPanel } from './vr-panel.mjs';
+import { createHandControls } from './xr/hand-controls.mjs';
+import { createVRPanel } from './xr/vr-panel.mjs';
 import { createSpotifyPlayer } from './spotify-player.mjs';
 import { createWorldTexture } from './world-texture.mjs';
-import { createSurroundMap } from './surround-map.mjs';
+import { createSurroundMap } from './xr/surround-map.mjs';
 
 const requestedView = new URLSearchParams(location.search).get('view');
 const previewSurround = requestedView === 'surround';
 const immersiveSurround = requestedView !== 'globe';
 document.querySelector(`#view-switch a[href="?view=${previewSurround ? 'surround' : 'globe'}"]`)?.setAttribute('aria-current', 'page');
 // Change this to set the pace of the film.
-const SECONDS_PER_MONTH = 3.5;
+const SECONDS_PER_MONTH = 3;
 const SPOTIFY_START_SECONDS = 30; // Trial offset; not an automatically detected chorus.
 const RADIUS = 1.25;
 let cityPoints;
@@ -149,7 +149,10 @@ function buildRoutes(locations) {
   return { routes, markers };
 }
 async function init() {
-  const responses = await Promise.all([fetch('./data/listening.json'), fetch('./assets/land.geojson'), fetch('./data/city_points.json'), fetch('./data/spotify_playback.json', { cache: 'no-store' })]);
+  const responses = await Promise.all([
+    fetch('./data/listening.json'), fetch('./assets/land.geojson'),
+    fetch('./data/city_points.json'), fetch('./data/spotify_playback.json', { cache: 'no-store' }),
+  ]);
   if (responses.some(r => !r.ok)) throw new Error('Could not load the data');
   const [data, land, points, playbackSettings] = await Promise.all(responses.map(r => r.json()));
   cityPoints = points;
@@ -163,31 +166,33 @@ async function init() {
   let surroundActive = previewSurround, modeInitialized = false, mapJourney = 1, lastSession = null;
   const activeCloud = () => surroundActive ? surround.cloud : globeCloud;
   const viewerPosition = new THREE.Vector3(), viewerOrientation = new THREE.Quaternion();
-  function updateArrivalView(frame) {
+  function viewerPose(frame) {
     const pose = renderer.xr.isPresenting && frame?.getViewerPose(renderer.xr.getReferenceSpace());
-    const cloud = activeCloud();
-    const position = pose ? pose.transform.position : camera.getWorldPosition(viewerPosition);
-    const orientation = pose ? pose.transform.orientation : camera.getWorldQuaternion(viewerOrientation);
-    if (surroundActive) mapHandView.position.copy(position); // Stay at the centre of the enclosing sphere.
-    cloud.setView(position, orientation);
+    return pose ? pose.transform : {
+      position: camera.getWorldPosition(viewerPosition),
+      orientation: camera.getWorldQuaternion(viewerOrientation),
+    };
   }
+  function updateArrivalView(frame) {
+    const { position, orientation } = viewerPose(frame);
+    if (surroundActive) mapHandView.position.copy(position);
+    activeCloud().setView(position, orientation);
+  }
+  const findPlace = date => data.locations.find(p =>
+    p.start_date <= date && (!p.end_date_exclusive || date < p.end_date_exclusive));
 
-  const rowsByMonth = new Map();
-  for (const row of data.listening) {
-    if (!rowsByMonth.has(row.month)) rowsByMonth.set(row.month, []);
-    rowsByMonth.get(row.month).push(row);
-  }
   // The calendar and arrivals use UTC dates. The top song is a full-year summary.
   const DAY_MS = 86400000;
   const first = data.locations[0].start_date;
-  const lastMonth = [...rowsByMonth.keys()].sort().at(-1);
+  const lastMonth = data.listening.reduce((last, row) => row.month > last ? row.month : last, '');
   const lastPeriodEnd = data.locations.at(-1).end_date_exclusive;
   const startTime = Date.parse(`${first}T00:00:00Z`);
   const endTime = lastPeriodEnd
     ? Date.parse(`${lastPeriodEnd}T00:00:00Z`) - DAY_MS
     : Date.UTC(Number(lastMonth.slice(0, 4)), Number(lastMonth.slice(5)), 0);
   const lastDay = Math.floor((endTime - startTime) / DAY_MS);
-  const insights = summarizeMusic(data);
+  const lastYear = new Date(endTime).getUTCFullYear();
+  const topSongs = getYearlyTopSongs(data);
   let shownYear, selectedTrack;
   const spotify = createSpotifyPlayer($('player-frame'), state => {
     $('player-note').textContent = state.status;
@@ -224,6 +229,26 @@ async function init() {
     onScrubEnd() { dragging = false; resumeAt = performance.now() + 3500; },
   });
 
+  function focusCity(place) {
+    const focus = cityPoints[place?.city];
+    if (!focus) return;
+    targetZoom = place.country === 'JP' ? 2.2 : 1.62;
+    targetX = THREE.MathUtils.degToRad(focus[0]);
+    targetY = THREE.MathUtils.degToRad(-90 - focus[1]);
+    if (lastCity === place.city) return;
+    if (lastCity) {
+      handControls.beginRecenter();
+      journeyStart = performance.now() / 1000;
+      fromX = globe.rotation.x; fromY = globe.rotation.y; fromScale = world.scale.x;
+      cityCameraFrom.setFromVector3(cityCameraOffset.copy(camera.position).sub(world.position));
+      rotationDelta = Math.atan2(Math.sin(targetY - fromY), Math.cos(targetY - fromY));
+    }
+    lastCity = place.city;
+    $('place').classList.remove('arriving');
+    void $('place').offsetWidth;
+    $('place').classList.add('arriving');
+  }
+
   function showDate(animate = true) {
     const date = new Date(startTime + Math.floor(day) * DAY_MS).toISOString().slice(0, 10);
     if (date === lastDate) return;
@@ -231,11 +256,11 @@ async function init() {
     const year = date.slice(0, 4);
     if (year !== shownYear) {
       shownYear = year;
-      const stats = insights.yearly.get(year);
-      updateYearPanel(year, stats);
-      updatePlayer(stats?.top);
+      const top = topSongs.get(year);
+      updateYearPanel(year, top);
+      updatePlayer(top);
     }
-    const place = data.locations.find(p => p.start_date <= date && (!p.end_date_exclusive || date < p.end_date_exclusive));
+    const place = findPlace(date);
     const visitedRoutes = routes.filter(route => route.date <= date);
     const latestRoute = visitedRoutes.at(-1);
     for (const route of routes) {
@@ -250,22 +275,7 @@ async function init() {
     }
     const country = countries[place?.country] || place?.country;
     const label = place ? [place.city, country].filter(Boolean).join(', ') : 'Location unknown';
-    const focus = cityPoints[place?.city];
-    if (focus) {
-      targetZoom = place.country === 'JP' ? 2.2 : 1.62;
-      targetX = THREE.MathUtils.degToRad(focus[0]); targetY = THREE.MathUtils.degToRad(-90 - focus[1]);
-      if (lastCity !== place.city) {
-        if (lastCity) {
-          handControls.beginRecenter();
-          journeyStart = performance.now() / 1000;
-          fromX = globe.rotation.x; fromY = globe.rotation.y; fromScale = world.scale.x;
-          cityCameraFrom.setFromVector3(cityCameraOffset.copy(camera.position).sub(world.position));
-          rotationDelta = Math.atan2(Math.sin(targetY - fromY), Math.cos(targetY - fromY));
-        }
-        lastCity = place.city;
-        $('place').classList.remove('arriving'); void $('place').offsetWidth; $('place').classList.add('arriving');
-      }
-    }
+    focusCity(place);
     const seconds = performance.now() / 1000;
     if (surround.setDate(date, place, seconds)) mapHands.beginRecenter();
     activeCloud().seek(date, animate && !reducedMotion, seconds);
@@ -277,7 +287,7 @@ async function init() {
   }
   $('time').max = lastDay;
   $('first-year').textContent = first.slice(0, 4);
-  $('last-year').textContent = new Date(endTime).getUTCFullYear();
+  $('last-year').textContent = lastYear;
   $('time').addEventListener('pointerdown', () => { dragging = true; });
   addEventListener('pointerup', () => {
     if (dragging) resumeAt = performance.now() + 3500;
@@ -297,13 +307,11 @@ async function init() {
     world.visible = !next; mapHandView.visible = next;
     handControls.reset(); mapHands.reset();
     if (next) {
-      const pose = renderer.xr.isPresenting && frame?.getViewerPose(renderer.xr.getReferenceSpace());
-      const eye = pose ? pose.transform.position : camera.getWorldPosition(viewerPosition);
-      const orientation = pose ? pose.transform.orientation : camera.getWorldQuaternion(viewerOrientation);
-      mapHandView.position.copy(eye);
+      const { position, orientation } = viewerPose(frame);
+      mapHandView.position.copy(position);
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(orientation);
       surround.setHeading(Math.atan2(-forward.x, -forward.z));
-      const place = data.locations.find(p => p.start_date <= lastDate && (!p.end_date_exclusive || lastDate < p.end_date_exclusive));
+      const place = findPlace(lastDate);
       surround.setDate(lastDate, place, performance.now() / 1000, true);
     }
     activeCloud().seek(lastDate || first, false, performance.now() / 1000);
@@ -328,19 +336,7 @@ async function init() {
     event.preventDefault();
     mapHandView.scale.setScalar(THREE.MathUtils.clamp(mapHandView.scale.x * Math.exp(event.deltaY * .001), .4, 1.2));
   }, { passive: false });
-  updateArrivalView();
-  showDate(); globe.rotation.set(targetX, targetY, 0); world.scale.setScalar(reducedMotion ? 1.8 : targetZoom);
-  $('loading').hidden = true;
-  renderer.setAnimationLoop((time, frame) => {
-    activateView(frame);
-    updateArrivalView(frame);
-    const dt = previousTime === undefined ? 0 : Math.min((time - previousTime) / 1000, .1); previousTime = time;
-    if (!dragging && time >= resumeAt) {
-      day += dt * 30 / SECONDS_PER_MONTH;
-      if (day >= lastDay + 1) day = 0;
-      showDate();
-    }
-    const seconds = time / 1000;
+  function updateGlobe(seconds) {
     const journey = Math.min(1, Math.max(0, (seconds - journeyStart) / 4.5));
     for (const route of routes) {
       if (!route.comet.visible) continue;
@@ -376,20 +372,44 @@ async function init() {
       globe.rotation.set(targetX, targetY, 0);
       world.scale.setScalar(reducedMotion ? 1.8 : targetZoom);
     }
-    mapJourney = surround.update(seconds);
-    if (mapJourney < 1) mapHands.recenter(mapJourney);
+    return journey;
+  }
+
+  function updateVR(frame, journey) {
     const musicState = spotify.getState();
     vrPanel.setState({
       date: $('date').textContent, place: $('place').textContent,
       track: selectedTrack?.track, artist: selectedTrack?.artist,
-      firstYear: first.slice(0, 4), lastYear: new Date(endTime).getUTCFullYear(),
+      firstYear: first.slice(0, 4), lastYear,
       progress: Math.min(day / lastDay, 1), playing: musicState.playing,
       available: musicState.available,
       status: $('player-note').textContent,
     });
     const usingPanel = vrPanel.update(frame);
-    handControls.update(surroundActive ? undefined : frame, renderer.xr.isPresenting && !surroundActive && journey === 1 && !usingPanel);
-    mapHands.update(surroundActive ? frame : undefined, renderer.xr.isPresenting && surroundActive && mapJourney === 1 && !usingPanel);
+    const activeHands = surroundActive ? mapHands : handControls;
+    const inactiveHands = surroundActive ? handControls : mapHands;
+    const arrived = (surroundActive ? mapJourney : journey) === 1;
+    inactiveHands.update(undefined, false);
+    activeHands.update(frame, renderer.xr.isPresenting && arrived && !usingPanel);
+  }
+
+  updateArrivalView();
+  showDate(); globe.rotation.set(targetX, targetY, 0); world.scale.setScalar(reducedMotion ? 1.8 : targetZoom);
+  $('loading').hidden = true;
+  renderer.setAnimationLoop((time, frame) => {
+    activateView(frame);
+    updateArrivalView(frame);
+    const dt = previousTime === undefined ? 0 : Math.min((time - previousTime) / 1000, .1); previousTime = time;
+    if (!dragging && time >= resumeAt) {
+      day += dt * 30 / SECONDS_PER_MONTH;
+      if (day >= lastDay + 1) day = 0;
+      showDate();
+    }
+    const seconds = time / 1000;
+    const journey = updateGlobe(seconds);
+    mapJourney = surround.update(seconds);
+    if (mapJourney < 1) mapHands.recenter(mapJourney);
+    updateVR(frame, journey);
     controls.enabled = journey === 1 && !renderer.xr.isPresenting && !surroundActive;
     if (controls.enabled) controls.update();
     const moving = surroundActive ? mapJourney < 1 : journey < 1;

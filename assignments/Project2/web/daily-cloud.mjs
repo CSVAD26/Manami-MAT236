@@ -1,79 +1,29 @@
 import * as THREE from './vendor/three.module.js';
 
-// Fixed noise keeps settled songs in the same place when seeking through time.
-function random(index, salt) {
-  let h = Math.imul(index + 1, 0x45d9f3b) ^ salt;
-  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
-  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-// A logarithm keeps growth visible without a hard stop or huge favorite songs.
-const sizeFor = ms => .0015 + .0015 * Math.log1p(ms / 3600000);
-
-// Keep remixes/edits separate; only normalize spelling format, not the title itself.
-const normalize = value => (value || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-function songKey(track, index) {
-  const artist = normalize(track.artist), title = normalize(track.track);
-  return artist && title ? JSON.stringify([artist, title]) : `id:${track.spotify_track_id || index}`;
-}
+import { buildDailySongs, songScatter, seededRandom as random, listeningDotSize as sizeFor } from './song-data.mjs';
 
 export function createDailyCloud(data, cityPoints, radius, glow, minimumListeningMs = 30000, layout = null) {
-  const group = new THREE.Group(), entries = [], slots = new Map(), events = [];
-  const periods = new Map(data.locations.map(p => [p.period_id, p]));
-  const up = new THREE.Vector3(0, 1, 0);
-  const daily = new Map();
-  const keys = data.tracks.map(songKey), representatives = new Map();
-  const coverage = track => [track.valence, track.energy, track.danceability].filter(Number.isFinite).length;
-  data.tracks.forEach((track, i) => {
-    const previous = representatives.get(keys[i]);
-    if (!previous || coverage(track) > coverage(previous)) representatives.set(keys[i], track);
-  });
-  // Filter by the full history total of a song, across all mapped cities and IDs.
-  const songTotals = new Map();
-  for (const row of data.daily_listening) {
-    const city = periods.get(row.period_id)?.city;
-    if (!cityPoints[city] || row.listening_ms <= 0) continue;
-    const key = keys[row.track_index];
-    songTotals.set(key, (songTotals.get(key) || 0) + row.listening_ms);
-  }
-  for (const row of data.daily_listening) {
-    const city = periods.get(row.period_id)?.city, point = cityPoints[city];
-    if (!point || row.listening_ms <= 0 || songTotals.get(keys[row.track_index]) < minimumListeningMs) continue;
-    const key = JSON.stringify([city, keys[row.track_index]]);
-    if (!slots.has(key)) {
-      const track = representatives.get(keys[row.track_index]);
-      const lat = THREE.MathUtils.degToRad(point[0]), lon = THREE.MathUtils.degToRad(point[1]);
-      const normal = new THREE.Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon));
-      const east = new THREE.Vector3().crossVectors(up, normal).normalize();
-      const north = new THREE.Vector3().crossVectors(normal, east).normalize();
-      const i = row.track_index;
-      // Valence runs left-to-right through a filled 3D sphere, not a thin shell.
-      // Random depth is decorative; energy remains encoded by the existing color map.
-      const rawX = Number.isFinite(track.valence) ? track.valence * 2 - 1 : random(i, 11) * 2 - 1;
-      const x = THREE.MathUtils.clamp(rawX + (random(i, 23) - .5) * .08, -.99, .99);
-      const section = Math.sqrt(1 - x * x) * Math.sqrt(random(i, 41));
-      const angle = random(i, 43) * Math.PI * 2;
-      let position = normal.clone().multiplyScalar(radius + .16)
-        .addScaledVector(east, x * .13)
-        .addScaledVector(north, Math.cos(angle) * section * .13)
-        .addScaledVector(normal, Math.sin(angle) * section * .13);
-      let arrivalTarget = null;
-      if (layout) {
-        const basis = layout.basis(point[0], point[1]);
-        normal.copy(basis.normal); east.copy(basis.east); north.copy(basis.north);
-        position = basis.position.clone().addScaledVector(normal, .35 + Math.sin(angle) * section * .22)
-          .addScaledVector(east, x * .28).addScaledVector(north, Math.cos(angle) * section * .28);
-        if (layout.converge) arrivalTarget = basis.position.clone().addScaledVector(normal, .6);
-      }
-      slots.set(key, entries.length);
-      entries.push({ position, arrivalTarget, normal, east, north, color: new THREE.Color(track.color), ms: 0 });
+  const group = new THREE.Group(), up = new THREE.Vector3(0, 1, 0);
+  const { songs, events } = buildDailySongs(data, cityPoints, minimumListeningMs);
+  const entries = songs.map(({ city, track, index }) => {
+    const point = cityPoints[city];
+    const lat = THREE.MathUtils.degToRad(point[0]), lon = THREE.MathUtils.degToRad(point[1]);
+    const normal = new THREE.Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon));
+    const east = new THREE.Vector3().crossVectors(up, normal).normalize();
+    const north = new THREE.Vector3().crossVectors(normal, east).normalize();
+    const { x, y, z } = songScatter(track, index);
+    let position = normal.clone().multiplyScalar(radius + .16)
+      .addScaledVector(east, x * .13).addScaledVector(north, y * .13).addScaledVector(normal, z * .13);
+    let arrivalTarget = null;
+    if (layout) {
+      const basis = layout.basis(point[0], point[1]);
+      normal.copy(basis.normal); east.copy(basis.east); north.copy(basis.north);
+      position = basis.position.clone().addScaledVector(normal, .35 + z * .22)
+        .addScaledVector(east, x * .28).addScaledVector(north, y * .28);
+      if (layout.converge) arrivalTarget = basis.position.clone().addScaledVector(normal, .6);
     }
-    // Multiple connection countries on the same day still make one city/song arrival.
-    const slot = slots.get(key), eventKey = `${row.date}:${slot}`;
-    if (!daily.has(eventKey)) daily.set(eventKey, { date: row.date, slot, ms: 0 });
-    daily.get(eventKey).ms += row.listening_ms;
-  }
-  events.push(...daily.values()); events.sort((a, b) => a.date.localeCompare(b.date) || a.slot - b.slot);
+    return { position, arrivalTarget, normal, east, north, color: new THREE.Color(track.color), ms: 0 };
+  });
   const sphere = new THREE.SphereGeometry(1, 8, 6), transform = new THREE.Object3D();
   const settled = new THREE.InstancedMesh(sphere, new THREE.MeshStandardMaterial({ roughness: .55, metalness: .05, toneMapped: false }), Math.max(1, entries.length));
   settled.count = 0; settled.frustumCulled = false; group.add(settled);

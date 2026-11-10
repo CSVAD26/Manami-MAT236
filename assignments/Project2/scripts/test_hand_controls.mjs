@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../web/vendor/three.module.js';
-import { createHandControls } from '../web/hand-controls.mjs';
+import { createHandControls } from '../web/xr/hand-controls.mjs';
 
 const scene = new THREE.Scene(), view = new THREE.Group();
 const session = { inputSources: [] }, reference = {}, poses = new Map();

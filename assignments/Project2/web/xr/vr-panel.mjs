@@ -1,4 +1,4 @@
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../vendor/three.module.js';
 
 const W = 1080, H = 400;
 const slider = { left: 270, right: 1030, top: 222, bottom: 320 };

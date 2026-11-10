@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../web/vendor/three.module.js';
-import { createSurroundMap, mapPoint, mapBasis, routePoints, focusRotation, MAP_RADIUS } from '../web/surround-map.mjs';
+import { createSurroundMap, mapPoint, mapBasis, routePoints, focusRotation, MAP_RADIUS } from '../web/xr/surround-map.mjs';
 import { createDailyCloud } from '../web/daily-cloud.mjs';
 
 assert.ok(mapPoint(35, -180).distanceTo(mapPoint(35, 180)) < 1e-10);

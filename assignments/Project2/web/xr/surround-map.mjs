@@ -1,6 +1,6 @@
-import * as THREE from './vendor/three.module.js';
-import { createWorldTexture } from './world-texture.mjs';
-import { createDailyCloud } from './daily-cloud.mjs';
+import * as THREE from '../vendor/three.module.js';
+import { createWorldTexture } from '../world-texture.mjs';
+import { createDailyCloud } from '../daily-cloud.mjs';
 
 export const MAP_RADIUS = 5.2;
 export function mapPoint(lat, lon, radius = MAP_RADIUS) {

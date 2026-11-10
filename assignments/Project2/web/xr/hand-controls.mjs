@@ -1,4 +1,4 @@
-import * as THREE from './vendor/three.module.js';
+import * as THREE from '../vendor/three.module.js';
 
 // Hand poses are in the XR reference space, in metres. No extra hand-model assets.
 export function createHandControls(xr, scene, view) {

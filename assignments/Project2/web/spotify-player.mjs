@@ -1,123 +1,126 @@
-// Keep one official Embed. Wait for each loaded player's ready event before autoplay.
+// One official Embed. Playback intent survives a track change; readiness does not.
 export function createSpotifyPlayer(container, onChange, {
   mount = () => document.createElement('div'),
   schedule = setTimeout, cancel = clearTimeout,
 } = {}) {
-  let api, player, creating = false, ready = false, selected, loaded;
-  let continuePlayback = false, pendingPlay = false, waiting = false, timer;
+  let api, player, selected, loaded, timer;
+  let creating = false, ready = false, wantPlayback = false;
+  let phase = 'loading';
   const state = { available: false, playing: false, status: 'Loading Spotify…', position: 0, duration: 0 };
   const same = (a, b) => a?.id === b?.id && a?.seconds === b?.seconds;
+
   function publish(status) {
-    if (status) state.status = status;
+    state.status = status;
     state.available = Boolean(player && ready && selected);
+    state.playing = phase === 'playing';
     onChange({ ...state });
   }
-  function stopTimer() { if (timer !== undefined) cancel(timer); timer = undefined; }
+  function stopTimer() { cancel(timer); timer = undefined; }
   function watch(status, delay) {
     stopTimer();
     timer = schedule(() => {
-      timer = undefined; waiting = false;
+      timer = undefined;
+      if (phase === 'starting') phase = 'paused';
       publish(status);
     }, delay);
   }
-  function requestPlay() {
-    if (!ready) { pendingPlay = true; publish('Loading Spotify · play queued…'); return; }
-    pendingPlay = false; waiting = true;
+  function playFailed() {
+    stopTimer(); phase = 'paused';
+    publish('Start Spotify with Open player, then return to VR.');
+  }
+  function play() {
+    if (!ready) { publish('Loading Spotify · play queued…'); return; }
+    phase = 'starting';
     publish('Play requested · waiting for Spotify…');
     watch('Playback not confirmed. Use Open player and press Spotify ▶.', 5000);
-    try {
-      const result = player.play();
-      result?.catch?.(() => { waiting = false; stopTimer(); publish('Start Spotify with Open player, then return to VR.'); });
-    } catch {
-      waiting = false; stopTimer(); publish('Start Spotify with Open player, then return to VR.');
+    try { player.play()?.catch?.(playFailed); }
+    catch { playFailed(); }
+  }
+  function playing() {
+    stopTimer(); wantPlayback = true; phase = 'playing';
+    publish('Playing on Spotify');
+  }
+  function update(data) {
+    if (Number.isFinite(data.position)) state.position = data.position;
+    if (Number.isFinite(data.duration)) state.duration = data.duration;
+    if (data.isPaused === false && !data.isBuffering) { playing(); return; }
+    if (data.isBuffering) {
+      if (phase !== 'starting') phase = 'buffering';
+      publish('Spotify is buffering…');
+      return;
     }
-  }
-  function applies(data) {
-    // Some Embed versions omit playingURI. Ignore explicit events for another track.
-    return ready && selected && same(loaded, selected) &&
-      (!data?.playingURI || data.playingURI === `spotify:track:${selected.id}`);
-  }
-  function confirmed() {
-    continuePlayback = true; pendingPlay = waiting = false; state.playing = true; stopTimer();
+    if (data.isPaused !== true) return;
+    const ended = state.duration > 0 && state.position >= state.duration - 500;
+    if (phase === 'playing' && !ended) wantPlayback = false;
+    if (state.duration > 0 && loaded.seconds * 1000 >= state.duration) {
+      stopTimer(); phase = 'paused';
+      publish('Clip shorter than start offset. Set start_seconds to 0.');
+    } else if (phase !== 'starting') {
+      phase = 'paused';
+      publish(ended ? 'Track ended · press Play to replay.' : 'Paused · press Play to resume.');
+    }
   }
   function attach(controller) {
     player = controller; creating = false;
-    const current = fn => event => { if (player === controller) fn(event?.data || {}); };
-    controller.addListener('ready', current(() => {
+    const listen = (name, handler, needsTrack = true) => controller.addListener(name, event => {
+      const data = event?.data || {};
+      if (player !== controller) return;
+      // Some Embed versions omit playingURI; reject explicit events for another track.
+      if (needsTrack && (!ready || !selected || !same(loaded, selected) ||
+          (data.playingURI && data.playingURI !== `spotify:track:${selected.id}`))) return;
+      handler(data);
+    });
+    listen('ready', () => {
+      if (ready) return;
       ready = true;
       if (!same(loaded, selected)) { sync(); return; }
-      publish('Ready · point at Play and release pinch / trigger.');
-      stopTimer();
-      if (pendingPlay) requestPlay();
-    }));
-    controller.addListener('playback_started', current(data => {
-      if (!applies(data)) return;
-      confirmed(); publish('Playing on Spotify');
-    }));
-    controller.addListener('playback_update', current(data => {
-      if (!applies(data)) return;
-      if (Number.isFinite(data.position)) state.position = data.position;
-      if (Number.isFinite(data.duration)) state.duration = data.duration;
-      if (data.isPaused === false && !data.isBuffering) {
-        confirmed(); publish('Playing on Spotify');
-      } else if (data.isBuffering) {
-        state.playing = false; publish('Spotify is buffering…');
-      } else if (data.isPaused === true) {
-        const ended = state.duration > 0 && state.position >= state.duration - 500;
-        if (state.playing && !waiting && !ended) continuePlayback = false;
-        state.playing = false;
-        if (state.duration > 0 && loaded.seconds * 1000 >= state.duration) {
-          stopTimer(); waiting = false;
-          publish('Clip shorter than start offset. Set start_seconds to 0.');
-        } else if (!waiting) publish(ended ? 'Track ended · press Play to replay.' : 'Paused · press Play to resume.');
-      }
-    }));
-    controller.addListener('error', current(data => {
-      waiting = false; stopTimer();
+      stopTimer(); phase = 'ready';
+      publish('Ready · press ▶ in the Spotify player.');
+      if (wantPlayback) play();
+    }, false);
+    listen('playback_started', playing);
+    listen('playback_update', update);
+    listen('error', data => {
+      stopTimer(); phase = 'error';
       publish(`Spotify: ${data.message || 'playback error'}. Use Open player.`);
-    }));
+    }, false);
   }
   function sync() {
     if (!api || creating) return;
     if (!selected) {
-      stopTimer(); player?.destroy(); player = null; loaded = null; ready = false;
-      state.playing = false; container.replaceChildren(); publish('No Spotify track for this year.'); return;
+      stopTimer(); player?.destroy(); player = null; loaded = null; ready = false; phase = 'paused';
+      container.replaceChildren(); publish('No Spotify track for this year.'); return;
     }
+    if (player && (!ready || same(loaded, selected))) return;
+    loaded = { ...selected }; ready = false; phase = 'loading';
+    state.position = state.duration = 0;
+    publish('Loading Spotify…');
+    watch('Spotify did not become ready. Use Open player or reload.', 12000);
     if (!player) {
-      creating = true; loaded = { ...selected };
+      creating = true;
       const target = mount(); container.replaceChildren(target);
-      publish('Loading Spotify…');
-      watch('Spotify did not become ready. Use Open player or reload.', 12000);
       api.createController(target, {
-        url: `https://open.spotify.com/track/${selected.id}?t=${selected.seconds}&theme=0`,
+        url: `https://open.spotify.com/track/${loaded.id}?t=${loaded.seconds}&theme=0`,
         width: '100%', height: 152,
       }, attach);
-      return;
+    } else {
+      try { (player.loadEntity || player.loadUri).call(player, `spotify:track:${loaded.id}`, false, loaded.seconds); }
+      catch { stopTimer(); publish('Spotify could not load this track. Use Open player.'); }
     }
-    if (!ready || same(loaded, selected)) return;
-    loaded = { ...selected }; ready = false; state.playing = false; state.position = state.duration = 0;
-    publish('Loading the next Spotify track…');
-    watch('Spotify did not become ready. Use Open player or reload.', 12000);
-    const load = player.loadEntity || player.loadUri;
-    try { load.call(player, `spotify:track:${selected.id}`, false, selected.seconds); }
-    catch { stopTimer(); publish('Spotify could not load this track. Use Open player.'); }
   }
   return {
     setApi(value) { api = value; sync(); },
     select(track, seconds) {
       const next = track?.spotify_track_id ? { id: track.spotify_track_id, seconds } : null;
       if (same(next, selected)) return;
-      selected = next; pendingPlay = continuePlayback; waiting = false;
-      sync();
+      selected = next; sync();
     },
     toggle() {
       if (!player || !selected) { publish('Spotify is not ready. Use Open player.'); return; }
-      if (state.playing || waiting || pendingPlay) {
-        continuePlayback = pendingPlay = waiting = false; state.playing = false; stopTimer();
+      if (phase === 'playing' || phase === 'starting' || (!ready && wantPlayback)) {
+        wantPlayback = false; phase = 'paused'; stopTimer();
         player.pause(); publish('Paused · press Play to resume.');
-      } else {
-        continuePlayback = true; requestPlay();
-      }
+      } else { wantPlayback = true; play(); }
     },
     fail() { publish('Spotify could not load. Use Open player or reload.'); },
     getState() { return { ...state }; },

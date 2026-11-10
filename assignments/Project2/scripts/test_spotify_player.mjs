@@ -27,6 +27,10 @@ assert.equal(calls.length, 0); // No second iframe navigation after initial read
 // Support Embed versions that confirm playback only through playback_update.
 emit('playback_update', { isPaused: false, isBuffering: false, position: 30000, duration: 180000 });
 assert.equal(state.playing, true);
+const beforeSameTrack = calls.length;
+music.select(track('a'), 30);
+assert.equal(calls.length, beforeSameTrack); // Same song across years keeps playing without a reload.
+assert.equal(state.playing, true);
 music.select(track('b'), 75);
 assert.deepEqual(calls.at(-1), ['load', 'spotify:track:b', false, 75]);
 assert.equal(calls.filter(c => c[0] === 'play').length, 0); // Must wait for new ready.
@@ -44,6 +48,13 @@ assert.deepEqual(calls.at(-1), ['load', 'spotify:track:c', false, 0]);
 music.toggle(); assert.deepEqual(calls.at(-1), ['play']);
 const timeout = [...timers.values()][0]; timers.clear(); timeout();
 assert.equal(state.playing, false); assert.match(state.status, /not confirmed/);
+// A timeout must leave Play usable, even while continuation is still requested.
+music.toggle(); assert.deepEqual(calls.at(-1), ['play']);
+emit('playback_update', { isPaused: false, position: 180000, duration: 180000 });
+emit('playback_update', { isPaused: true, position: 180000, duration: 180000 });
+assert.equal(state.playing, false);
+music.toggle(); assert.deepEqual(calls.at(-1), ['play']); // Replay after natural end.
+
 
 // Rapid scrubbing skips stale loads and plays only the latest selected track.
 music.select(track('d'), 30); music.select(track('e'), 40);

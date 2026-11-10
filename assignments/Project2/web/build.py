@@ -6,6 +6,7 @@ import json
 import math
 
 ROOT = Path(__file__).resolve().parent
+(ROOT / 'data').mkdir(exist_ok=True)
 # Only this editable playback setting is exported, not the rest of data/manual.
 settings = {}
 with (ROOT.parent / 'data/manual/spotify_playback.csv').open(newline='', encoding='utf-8-sig') as file:
@@ -20,6 +21,12 @@ with (ROOT.parent / 'data/manual/spotify_playback.csv').open(newline='', encodin
         if len(track_id) != 22 or not track_id.isascii() or not track_id.isalnum():
             raise ValueError(f'{year}: invalid Spotify track ID')
         settings[year] = {'spotify_track_id': track_id, 'start_seconds': seconds}
+# Keep consecutive years of the same song on one playback offset.
+# The player then keeps the existing track running instead of loading it again.
+for year in sorted(settings):
+    previous = settings.get(str(int(year) - 1))
+    if previous and previous['spotify_track_id'] == settings[year]['spotify_track_id']:
+        settings[year]['start_seconds'] = previous['start_seconds']
 (ROOT / 'data/spotify_playback.json').write_text(json.dumps(settings, indent=2) + '\n')
 
 # Public coordinates are supplied locally, without embedding a personal city list in code.
@@ -33,10 +40,21 @@ with (ROOT.parent / 'data/manual/city_coordinates.csv').open(newline='', encodin
         points[city] = [lat, lon]
 (ROOT / 'data/city_points.json').write_text(json.dumps(points) + '\n')
 
+# Start clean so removed source files never linger in the served site.
 out = ROOT / 'dist'
-out.mkdir(exist_ok=True)
-for name in ['index.html', 'style.css', 'app.js', 'music-insights.mjs', 'daily-cloud.mjs', 'hand-controls.mjs', 'vr-panel.mjs', 'spotify-player.mjs', 'surround-map.mjs', 'world-texture.mjs']:
+if out.exists():
+    shutil.rmtree(out)
+out.mkdir()
+
+for name in ['index.html', 'style.css', 'app.js', 'top-songs.mjs', 'daily-cloud.mjs',
+             'spotify-player.mjs', 'world-texture.mjs', 'song-data.mjs', 'map-canvas.mjs']:
     shutil.copy2(ROOT / name, out / name)
-for name in ['assets', 'vendor', 'data']:
-    shutil.copytree(ROOT / name, out / name, dirs_exist_ok=True)
+for name in ['vendor', 'xr', 'p5']:
+    shutil.copytree(ROOT / name, out / name,
+                    ignore=shutil.ignore_patterns('__pycache__', '.DS_Store'))
+(out / 'assets').mkdir()
+shutil.copy2(ROOT / 'assets/land.geojson', out / 'assets/land.geojson')
+(out / 'data').mkdir()
+for name in ['listening.json', 'spotify_playback.json', 'city_points.json']:
+    shutil.copy2(ROOT / 'data' / name, out / 'data' / name)
 print('Built dist/')
