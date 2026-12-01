@@ -26,7 +26,12 @@
     <p id="view-hint">Drag to rotate · Scroll or pinch to zoom</p>
     <div class="scrubber"><span id="first-year"></span><input id="time" type="range" min="0" max="1" value="0" aria-label="Selected date"><span id="last-year"></span></div>
   </section>
+  <details id="color-legend" open>
+    <summary>Color map</summary>
+    <canvas role="img" aria-label="Song color map: valence increases from negative on the left to positive on the right; energy increases from low at the bottom to high at the top. Gray means missing audio features. Colors describe songs, not the listener’s mood."></canvas>
+  </details>
+  <script type="module" src="./color-legend.mjs"></script>
   <div id="loading" role="status">Preparing your listening atlas…</div>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="startup.mjs"></script>
 </body>
 </html>

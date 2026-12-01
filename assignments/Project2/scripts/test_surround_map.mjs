@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../web/vendor/three.module.js';
-import { createSurroundMap, mapPoint, mapBasis, routePoints, focusRotation, MAP_RADIUS } from '../web/xr/surround-map.mjs';
+import { createSurroundMap, mapPoint, mapBasis, routePoints, focusRotation, MAP_RADIUS, surroundZoomOffset } from '../web/xr/surround-map.mjs';
 import { createDailyCloud } from '../web/daily-cloud.mjs';
+import { createHandControls } from '../web/xr/hand-controls.mjs';
 
 assert.ok(mapPoint(35, -180).distanceTo(mapPoint(35, 180)) < 1e-10);
+// Scaling alone leaves angular size unchanged. Zoom must enlarge a visible
+// geographic separation, while keeping the viewer strictly inside the sphere.
+const angularSeparation = scale => {
+  const point = mapPoint(0, 10).multiplyScalar(scale);
+  point.z += surroundZoomOffset(scale);
+  return Math.atan2(point.x, -point.z);
+};
+assert.equal(surroundZoomOffset(1), 0);
+assert.ok(angularSeparation(.4) < angularSeparation(1));
+assert.ok(angularSeparation(1.2) > angularSeparation(1));
+assert.ok(angularSeparation(2) > angularSeparation(1.2));
+for (const scale of [.4, .7, 1, 1.2, 2]) {
+  assert.ok(Math.abs(surroundZoomOffset(scale)) < MAP_RADIUS * scale);
+}
 for (const lat of [-90,-60,0,35,90]) for (const lon of [-180,-121,0,139,180]) {
   assert.ok(Math.abs(mapPoint(lat,lon).length()-MAP_RADIUS)<1e-10);
 }
@@ -50,9 +65,24 @@ assert.ok(Math.abs(city.x) < 1e-6 && Math.abs(city.y) < 1e-6 && city.z < 0);
 const orientation = map.group.rotation.y;
 assert.equal(map.setDate('2024-01-15', {city:'Tokyo'}, 10), false);
 map.update(100); assert.equal(map.group.rotation.y, orientation);
+// Turning the head between cities updates only the next destination, rather
+// than pinning every destination to the direction used when entering VR.
+const headTurn = 1.1;
+map.setHeading(headTurn);
+map.update(100);
+assert.equal(map.group.rotation.y, orientation);
+const parent = new THREE.Group(); parent.add(map.group);
+parent.rotation.set(.3, -.6, 0); parent.scale.setScalar(1.7);
+const hands = createHandControls({}, new THREE.Scene(), parent);
+hands.beginRecenter();
 map.setDate('2024-02-01', {city:'Davis'}, 100);
 assert.equal(map.update(102) < 1, true);
 assert.equal(map.update(105), 1);
+hands.recenter(1); parent.updateMatrixWorld(true);
+const currentForward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), headTurn);
+const focusedCity = map.group.localToWorld(mapPoint(...cities.Davis)).normalize();
+assert.ok(focusedCity.distanceTo(currentForward) < 1e-6);
+assert.equal(parent.scale.x, 1); // Earlier zoom no longer offsets the destination.
 assert.equal(map.group.position.length(),0); // City focus never translates the sphere away from its centre.
 assert.equal(map.setDate('2024-02-02', {city:''}, 106), false); // No invented travel location.
 map.cloud.seek('2024-03-01', false);

@@ -57,3 +57,11 @@ canvas { display: block; }
 #view-switch { position: fixed; top: 24px; left: 24px; display: flex; gap: 8px; z-index: 2; }
 #view-switch a { color: #c4dfef; text-decoration: none; padding: 9px 14px; border: 1px solid #6a9db34a; border-radius: 24px; background: #06101a99; font-size: 11px; letter-spacing: .08em; }
 #view-switch a[aria-current="page"], #view-switch a:hover, #view-switch a:focus-visible { border-color: #b4e3fa; background: #133044; }
+
+#color-legend { position: fixed; top: 88px; left: 24px; width: 240px; z-index: 2; }
+#color-legend summary { width: fit-content; padding: 9px 14px; border: 1px solid #6a9db34a; border-radius: 20px; background: #06101aee; color: #c4dfef; font-size: 12px; cursor: pointer; }
+#color-legend summary:focus-visible { outline: 2px solid #b4e3fa; outline-offset: 4px; }
+#color-legend canvas { width: 100%; height: auto; margin-top: 8px; border: 1px solid #6a9db34a; border-radius: 10px; }
+@media (max-width: 760px) {
+  #color-legend { top: auto; bottom: 220px; left: 16px; width: 220px; }
+}

@@ -3,8 +3,13 @@ import * as THREE from '../web/vendor/three.module.js';
 import { createHandControls } from '../web/xr/hand-controls.mjs';
 
 const scene = new THREE.Scene(), view = new THREE.Group();
-const session = { inputSources: [] }, reference = {}, poses = new Map();
-const xr = { getSession: () => session, getReferenceSpace: () => reference };
+const listeners = new Map();
+const session = { inputSources: [],
+  addEventListener(name, fn) { listeners.set(name, fn); },
+  removeEventListener(name) { listeners.delete(name); },
+}, reference = {}, poses = new Map();
+let currentSession = session;
+const xr = { getSession: () => currentSession, getReferenceSpace: () => reference };
 const frame = { getJointPose: joint => poses.get(joint) };
 const controls = createHandControls(xr, scene, view);
 function hand() {
@@ -44,7 +49,9 @@ assert.ok(view.rotation.y > rotation.y); // Hysteresis keeps a held pinch at 3cm
 const right = hand();
 pose(left, -.15); pose(right, .15); controls.update(frame, true);
 pose(left, -.3); pose(right, .3); controls.update(frame, true);
-assert.equal(view.scale.x, 1); // Two open-finger UI pinches no longer zoom.
+assert.equal(view.scale.x, 1.2); // Two pinches resize without requiring curled-finger joints.
+assert.equal(controls.getStatus().gesture, 'zoom');
+controls.reset();
 const beforeGrab = view.rotation.y;
 pose(left, -.15, 1, .06, true); pose(right, .15, 1, .06, true); controls.update(frame, true);
 pose(left, -.3, 1, .06, true); pose(right, .3, 1, .06, true); controls.update(frame, true);
@@ -75,4 +82,63 @@ assert.equal(view.scale.x, 1);
 assert.equal(scene.children[0].visible, false);
 controls.update(undefined, false); // Desktop browsers need no XR frame.
 assert.equal(scene.children[0].visible, false);
-console.log('Hand controls: pinch rotation, release, hysteresis, two-fist zoom, two-pinch isolation, tracking loss, city recenter and desktop fallback passed.');
+
+// A curled-finger pinch used to be classified only as a fist and silently ignored.
+session.inputSources = [left.source];
+pose(left, 0, 1, .01, true); controls.update(frame, true);
+pose(left, .08, 1, .01, true); controls.update(frame, true);
+assert.ok(view.rotation.y > .2);
+assert.equal(controls.getStatus().gesture, 'rotate');
+assert.equal(controls.getStatus().trackedHands, 1);
+
+// The runtime's pinch signal must work even with noisy/occluded fingertip poses.
+controls.reset();
+pose(left, 0, 1, .06); controls.update(frame, true);
+listeners.get('selectstart')({ inputSource: left.source });
+controls.update(frame, true);
+pose(left, .08, 1, .06); controls.update(frame, true);
+assert.ok(view.rotation.y > .2);
+listeners.get('selectend')({ inputSource: left.source });
+const releasedYaw = view.rotation.y;
+pose(left, .16, 1, .06); controls.update(frame, true);
+assert.equal(view.rotation.y, releasedYaw);
+assert.equal(controls.getStatus().gesture, null);
+
+// Joint radii represent fingertip pads; touching pads may have distant centres.
+controls.reset();
+pose(left, 0, 1, .04);
+for (const joint of [left.thumb, left.index]) poses.get(joint).radius = .016;
+controls.update(frame, true);
+pose(left, .08, 1, .04);
+for (const joint of [left.thumb, left.index]) poses.get(joint).radius = .016;
+controls.update(frame, true);
+assert.ok(view.rotation.y > .2);
+listeners.get('selectstart')({ inputSource: left.source });
+listeners.get('end')();
+currentSession = null; controls.update(undefined, false);
+assert.equal(listeners.size, 0);
+assert.equal(controls.getStatus().trackedHands, 0);
+
+// Zoom still works with only the two fingertip joints exposed by the runtime.
+currentSession = session; session.inputSources = [left.source, right.source];
+controls.reset();
+for (const h of [left, right]) {
+  for (const name of [...h.source.hand.keys()]) {
+    if (name !== 'thumb-tip' && name !== 'index-finger-tip') h.source.hand.delete(name);
+  }
+}
+const tips = (h, x) => {
+  poses.set(h.thumb, { transform: { position: { x: x - .005, y: 1, z: -.4 } } });
+  poses.set(h.index, { transform: { position: { x: x + .005, y: 1, z: -.4 } } });
+};
+tips(left, -.15); tips(right, .15); controls.update(frame, true);
+tips(left, -.18); tips(right, .18); controls.update(frame, true);
+assert.ok(Math.abs(view.scale.x - 1.2) < 1e-6);
+tips(left, -.075); tips(right, .075); controls.update(frame, true);
+assert.ok(Math.abs(view.scale.x - .5) < 1e-6);
+const blockedScale = view.scale.x;
+tips(left, -.3); tips(right, .3); controls.update(frame, false);
+assert.equal(view.scale.x, blockedScale); // Panel ownership still protects UI gestures.
+controls.update(frame, true);
+assert.equal(view.scale.x, blockedScale); // Resume establishes a fresh baseline.
+console.log('Hand controls: pinch rotation, native pinch, fingertip-only zoom, fists, panel blocking, tracking loss and reset passed.');

@@ -3,6 +3,11 @@ import { createWorldTexture } from '../world-texture.mjs';
 import { createDailyCloud } from '../daily-cloud.mjs';
 
 export const MAP_RADIUS = 5.2;
+// Scaling a sphere about the viewer preserves every visual angle. Move its
+// centre too, so the forward map actually grows; keep the viewer inside it.
+export function surroundZoomOffset(scale) {
+  return MAP_RADIUS * scale * THREE.MathUtils.clamp(1 - 1 / (scale * scale), -.8, .8);
+}
 export function mapPoint(lat, lon, radius = MAP_RADIUS) {
   const phi = THREE.MathUtils.degToRad(lat), angle = THREE.MathUtils.degToRad(lon);
   return new THREE.Vector3(Math.cos(phi) * Math.sin(angle), Math.sin(phi), -Math.cos(phi) * Math.cos(angle)).multiplyScalar(radius);

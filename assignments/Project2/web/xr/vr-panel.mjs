@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { drawColorLegend } from '../color-legend.mjs';
 
 const W = 1080, H = 400;
 const slider = { left: 270, right: 1030, top: 222, bottom: 320 };
@@ -27,6 +28,13 @@ export function createVRPanel(xr, scene, actions, canvas = document.createElemen
   const caption = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.65 * 320 / 1440),
     new THREE.MeshBasicMaterial({ map: captionTexture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
   caption.renderOrder = 1000; caption.visible = false; scene.add(caption);
+  // DOM overlays disappear in immersive WebXR, so give the legend its own plane.
+  const legendCanvas = drawColorLegend(canvas.cloneNode());
+  const legendTexture = new THREE.CanvasTexture(legendCanvas);
+  legendTexture.colorSpace = THREE.SRGBColorSpace;
+  const legend = new THREE.Mesh(new THREE.PlaneGeometry(.68, .64),
+    new THREE.MeshBasicMaterial({ map: legendTexture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+  legend.renderOrder = 1000; legend.visible = false; scene.add(legend);
   const raycaster = new THREE.Raycaster(), direction = new THREE.Vector3(), origin = new THREE.Vector3();
   let session, placed = false, owner = null, hover = null, state = {}, painted = '';
   const aimed = new Map(), scrubbing = new Set();
@@ -34,7 +42,7 @@ export function createVRPanel(xr, scene, actions, canvas = document.createElemen
   let captionPainted = '';
 
   function paintCaption() {
-    const key = `${state.date}|${state.place}`;
+    const key = `${state.date}|${state.place}|${state.handStatus}`;
     if (key === captionPainted) return;
     captionPainted = key;
     const ctx = captionContext; ctx.clearRect(0, 0, 1440, 320);
@@ -48,6 +56,8 @@ export function createVRPanel(xr, scene, actions, canvas = document.createElemen
     ctx.beginPath(); ctx.moveTo(610, 179); ctx.lineTo(830, 179); ctx.stroke();
     ctx.font = '400 34px system-ui, sans-serif'; ctx.fillStyle = '#b7cddd'; ctx.textAlign = 'center';
     ctx.fillText(state.place || '', 720, 241, 1380); ctx.textAlign = 'left';
+    ctx.font = '22px system-ui, sans-serif'; ctx.fillStyle = '#a4bdcf'; ctx.textAlign = 'center';
+    ctx.fillText(state.handStatus || '', 720, 295, 1380); ctx.textAlign = 'left';
     captionTexture.needsUpdate = true;
   }
 
@@ -110,7 +120,7 @@ export function createVRPanel(xr, scene, actions, canvas = document.createElemen
     buttons.delete(event.inputSource);
     const target = hit(event.inputSource, event.frame);
     const control = target && panelControl(target.uv);
-    if (target) pressed.add(event.inputSource);
+    if (control) pressed.add(event.inputSource);
     if (control === 'play' || control === 'open') buttons.set(event.inputSource, control);
     if (control === 'time') {
       scrubbing.add(event.inputSource);
@@ -131,7 +141,7 @@ export function createVRPanel(xr, scene, actions, canvas = document.createElemen
     if (owner === event.inputSource) release();
   }
   function end() {
-    release(); placed = false; panel.visible = caption.visible = pointers.visible = false; hover = null;
+    release(); placed = false; panel.visible = caption.visible = legend.visible = pointers.visible = false; hover = null;
     aimed.clear(); scrubbing.clear();
     pressed.clear(); buttons.clear();
   }
@@ -164,19 +174,23 @@ export function createVRPanel(xr, scene, actions, canvas = document.createElemen
       panel.lookAt(eye); panel.updateMatrixWorld(true);
       caption.position.copy(eye).addScaledVector(forward, 1.8); caption.position.y -= .46;
       caption.lookAt(eye); caption.updateMatrixWorld(true);
-      placed = true; panel.visible = caption.visible = pointers.visible = true;
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0));
+      legend.position.copy(eye).addScaledVector(forward, 1.8).addScaledVector(right, -1.10);
+      legend.position.y -= .9;
+      legend.lookAt(eye); legend.updateMatrixWorld(true);
+      placed = true; panel.visible = caption.visible = legend.visible = pointers.visible = true;
     }
     if (owner && !Array.from(session.inputSources).includes(owner)) release();
     for (const source of pressed) if (!Array.from(session.inputSources).includes(source)) {
       pressed.delete(source); buttons.delete(source); scrubbing.delete(source);
     }
-    hover = null; let overPanel = false, i = 0;
+    hover = null; let i = 0;
     aimed.clear();
     for (const pointer of pointers.children) pointer.visible = false;
     for (const source of session.inputSources) {
       const target = hit(source, frame, source === owner);
       if (!target) { if (source === owner) release(); continue; }
-      overPanel = true; hover = panelControl(target.uv) || hover;
+      hover = panelControl(target.uv) || hover;
       aimed.set(source, panelControl(target.uv));
       if (source === owner) { hover = 'time'; actions.onSeek(timelineValue(target.uv)); }
       if (!pointers.children[i]) {
@@ -187,7 +201,8 @@ export function createVRPanel(xr, scene, actions, canvas = document.createElemen
       const pointer = pointers.children[i++]; pointer.position.copy(target.point); pointer.visible = true;
     }
     paint();
-    return overPanel || Boolean(owner) || pressed.size > 0;
+    // A resting hand ray often crosses this panel. Hover must not lock the map.
+    return Boolean(owner) || pressed.size > 0;
   }
   return { update, setState(next) { state = next; }, end };
 }

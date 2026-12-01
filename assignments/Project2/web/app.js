@@ -7,7 +7,7 @@ import { createHandControls } from './xr/hand-controls.mjs';
 import { createVRPanel } from './xr/vr-panel.mjs';
 import { createSpotifyPlayer } from './spotify-player.mjs';
 import { createWorldTexture } from './world-texture.mjs';
-import { createSurroundMap } from './xr/surround-map.mjs';
+import { createSurroundMap, surroundZoomOffset } from './xr/surround-map.mjs';
 
 const requestedView = new URLSearchParams(location.search).get('view');
 const previewSurround = requestedView === 'surround';
@@ -162,7 +162,9 @@ async function init() {
   const globeCloud = createDailyCloud(data, cityPoints, RADIUS, glow); globe.add(globeCloud.group);
   const surround = createSurroundMap(data, land, cityPoints, glow);
   const mapHandView = new THREE.Group(); mapHandView.add(surround.group); scene.add(mapHandView);
-  const mapHands = createHandControls(renderer.xr, scene, mapHandView);
+  const mapHands = createHandControls(renderer.xr, scene, mapHandView, { maxScale: 2 });
+  const mapZoomDirection = new THREE.Vector3(0, 0, -1);
+  let mapWasZooming = false;
   let surroundActive = previewSurround, modeInitialized = false, mapJourney = 1, lastSession = null;
   const activeCloud = () => surroundActive ? surround.cloud : globeCloud;
   const viewerPosition = new THREE.Vector3(), viewerOrientation = new THREE.Quaternion();
@@ -175,7 +177,16 @@ async function init() {
   }
   function updateArrivalView(frame) {
     const { position, orientation } = viewerPose(frame);
-    if (surroundActive) mapHandView.position.copy(position);
+    if (surroundActive) {
+      mapHandView.position.copy(position)
+        .addScaledVector(mapZoomDirection, -surroundZoomOffset(mapHandView.scale.x));
+      // setHeading only sets the target for the NEXT city change. Capture the
+      // current headset heading, without making the map follow every head turn.
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(orientation);
+      if (Math.hypot(forward.x, forward.z) > .01) {
+        surround.setHeading(Math.atan2(-forward.x, -forward.z));
+      }
+    }
     activeCloud().setView(position, orientation);
   }
   const findPlace = date => data.locations.find(p =>
@@ -310,6 +321,7 @@ async function init() {
       const { position, orientation } = viewerPose(frame);
       mapHandView.position.copy(position);
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(orientation);
+      mapZoomDirection.copy(forward); mapWasZooming = false;
       surround.setHeading(Math.atan2(-forward.x, -forward.z));
       const place = findPlace(lastDate);
       surround.setDate(lastDate, place, performance.now() / 1000, true);
@@ -377,7 +389,16 @@ async function init() {
 
   function updateVR(frame, journey) {
     const musicState = spotify.getState();
+    const activeHands = surroundActive ? mapHands : handControls;
+    const arrived = (surroundActive ? mapJourney : journey) === 1;
+    const hands = activeHands.getStatus();
+    const handStatus = !hands.trackedHands ? 'Hands not tracked · Show your hands to the headset'
+      : !arrived ? 'Hands tracked · Moving to the next city…'
+      : hands.gesture === 'rotate' ? 'Rotating map'
+      : hands.gesture === 'zoom' ? 'Resizing map'
+      : 'Hands tracked · One pinch: rotate · Two pinches: zoom';
     vrPanel.setState({
+      handStatus,
       date: $('date').textContent, place: $('place').textContent,
       track: selectedTrack?.track, artist: selectedTrack?.artist,
       firstYear: first.slice(0, 4), lastYear,
@@ -386,11 +407,18 @@ async function init() {
       status: $('player-note').textContent,
     });
     const usingPanel = vrPanel.update(frame);
-    const activeHands = surroundActive ? mapHands : handControls;
     const inactiveHands = surroundActive ? handControls : mapHands;
-    const arrived = (surroundActive ? mapJourney : journey) === 1;
     inactiveHands.update(undefined, false);
     activeHands.update(frame, renderer.xr.isPresenting && arrived && !usingPanel);
+    const zooming = activeHands.getStatus().gesture === 'zoom';
+    if (surroundActive && zooming && !mapWasZooming) {
+      mapZoomDirection.set(0, 0, -1).applyQuaternion(viewerPose(frame).orientation);
+    }
+    mapWasZooming = zooming;
+    // Keep a city transition from resetting the map in the middle of a gesture.
+    if (renderer.xr.isPresenting && activeHands.getStatus().gesture) {
+      resumeAt = Math.max(resumeAt, performance.now() + 1500);
+    }
   }
 
   updateArrivalView();

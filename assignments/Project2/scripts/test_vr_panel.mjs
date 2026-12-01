@@ -35,6 +35,9 @@ const panel = scene.children[0];
 assert.equal(panel.visible, true);
 assert.equal(scene.children[2].visible, true); // Separate frameless date caption.
 assert.ok(scene.children[2].position.y > panel.position.y);
+const legend = scene.children[3];
+assert.equal(legend.visible, true);
+assert.ok(legend.position.x < panel.position.x); // Legend sits beside the controls.
 const source = { targetRaySpace: {} };
 session.inputSources.push(source);
 function aim(x, y = 266) {
@@ -44,7 +47,11 @@ function aim(x, y = 266) {
   poses.set(source.targetRaySpace, { transform: { position: origin, orientation } });
 }
 const select = type => listeners.get(type)({ inputSource: source, frame });
-aim(100); assert.equal(ui.update(frame), true); select('selectstart');
+aim(100); assert.equal(ui.update(frame), false); // Hovering a control must not disable map gestures.
+aim(600, 150); assert.equal(ui.update(frame), false); select('selectstart');
+assert.equal(ui.update(frame), false); // Pressing panel whitespace also leaves map gestures available.
+select('selectend');
+aim(100); ui.update(frame); select('selectstart');
 assert.equal(plays, 0); // Press-down must not trigger playback.
 aim(1500); assert.equal(ui.update(frame), true); // Press retains panel ownership despite pinch aim jitter.
 select('select'); assert.equal(plays, 1);
@@ -62,7 +69,9 @@ session.inputSources = []; ui.update(frame);
 assert.equal(ends, 2); // Disconnected input cannot leave the timeline stuck.
 currentSession = null; ui.update(undefined);
 assert.equal(panel.visible, false); assert.equal(scene.children[2].visible, false); assert.equal(listeners.size, 0);
+assert.equal(legend.visible, false);
 currentSession = session; ui.update(frame);
 assert.equal(panel.visible, true); // Re-entry binds new listeners and places the panel again.
+assert.equal(legend.visible, true);
 listeners.get('end')(); assert.equal(panel.visible, false);
 console.log('VR panel: native select, play readiness, timeline drag/clamping, input loss and session cleanup passed.');

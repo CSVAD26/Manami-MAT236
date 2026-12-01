@@ -4,6 +4,8 @@ import shutil
 import csv
 import json
 import math
+import hashlib
+import re
 
 ROOT = Path(__file__).resolve().parent
 (ROOT / 'data').mkdir(exist_ok=True)
@@ -47,7 +49,8 @@ if out.exists():
 out.mkdir()
 
 for name in ['index.html', 'style.css', 'app.js', 'top-songs.mjs', 'daily-cloud.mjs',
-             'spotify-player.mjs', 'world-texture.mjs', 'song-data.mjs', 'map-canvas.mjs']:
+             'spotify-player.mjs', 'world-texture.mjs', 'song-data.mjs', 'map-canvas.mjs',
+             'color-map.mjs', 'color-legend.mjs', 'startup.mjs']:
     shutil.copy2(ROOT / name, out / name)
 for name in ['vendor', 'xr', 'p5']:
     shutil.copytree(ROOT / name, out / name,
@@ -57,4 +60,18 @@ shutil.copy2(ROOT / 'assets/land.geojson', out / 'assets/land.geojson')
 (out / 'data').mkdir()
 for name in ['listening.json', 'spotify_playback.json', 'city_points.json']:
     shutil.copy2(ROOT / 'data' / name, out / 'data' / name)
+
+# Give the entire module graph one version, including the import map and vendor
+# imports. A new app must never link against an older cached module on Quest.
+modules = sorted([*out.rglob('*.js'), *out.rglob('*.mjs')])
+version = hashlib.sha256(b''.join(path.read_bytes() for path in modules)).hexdigest()[:12]
+for path in modules:
+    source = path.read_text()
+    source = re.sub(r'''(\bfrom\s*|\bimport\s*(?:\(\s*)?)(['"])(\.{1,2}/[^'"?]+\.(?:mjs|js))\2''',
+                    lambda match: f'{match[1]}{match[2]}{match[3]}?v={version}{match[2]}', source)
+    path.write_text(source)
+for path in out.rglob('*.html'):
+    source = re.sub(r'''(['"])([^'"?]+\.(?:mjs|js|css))\1''',
+                    lambda match: f'{match[1]}{match[2]}?v={version}{match[1]}', path.read_text())
+    path.write_text(source)
 print('Built dist/')

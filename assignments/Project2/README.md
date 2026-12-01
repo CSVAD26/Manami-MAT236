@@ -32,13 +32,19 @@ I referred to studies by [Lindborg and Friberg](https://pmc.ncbi.nlm.nih.gov/art
 
 The date advances automatically, and a slider lets the viewer go back to another point in time. When the city changes, the globe turns to focus on the new place. Between moves, it stays still unless the viewer rotates or zooms it. Lines connect the cities so that the sequence of moves remains visible.
 
+A color legend in both browser versions and inside VR shows valence from left to right and energy from bottom to top, with gray for missing audio features. It uses the same color calculation as the songs. The browser legend can be collapsed and starts closed on small screens. These colors describe the songs, not my mood.
+
 Songs travel toward their cities along curved paths. I wanted them to come from different directions, as though the music was arriving through the space around the viewer. These paths are part of the animation, not actual travel routes.
 
 At first, separate dots made it look as though I listened to many more different songs than I expected. Since I often repeat the same music, I changed this so that listening to the same song in the same city makes one dot grow. Each listening day contributes arrivals, while the settled dots keep the earlier history visible. Songs need at least 30 seconds of total listening across the mapped history to be included; this is a cumulative threshold, not a filter on each play.
 
 The panel shows the year's top song, ranked by total listening time, with an official Spotify player. I also made a CSV where I can set a starting position for each track, so I can choose a familiar part of the song to accompany the scene. When consecutive years share the same track, playback continues without restarting, using the starting position set for the first year.
 
-In VR, moving one hand while pinching rotates the map. Holding both hands in fists and moving them apart or together changes its size. Pointing at a panel button and pinching selects it, while holding a pinch on the timeline lets the viewer change the date. The view resets when the city changes. These controls require hand tracking from the headset.
+In VR, moving one hand while pinching rotates the map. Pinching with both hands and moving them apart or together zooms in or out; holding both hands in fists also works. Inside Earth adjusts the map's distance in the direction I was looking when the zoom started, so places actually appear larger or smaller rather than only changing the sphere's radius. Pointing at a panel button and pinching selects it, while holding a pinch on the timeline lets the viewer change the date. The view resets when the city changes. These controls require hand tracking from the headset.
+
+The rotation gesture also accepts a pinch with the other fingers curled, and uses the headset's pinch events alongside fingertip positions. The timeline pauses during map gestures and resumes shortly after release. A short message below the VR date shows whether hands are tracked or a rotation or resize gesture is active.
+
+When the city changes in Inside Earth, the destination is brought to the viewer's current forward heading. Between city changes the map stays in place, so looking around does not drag it along with the headset.
 
 ## Process and Iteration
 
