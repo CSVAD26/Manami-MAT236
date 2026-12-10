@@ -4,7 +4,7 @@
 **MAT 236 — Computational Systems for Visual Art and Design | Fall 2026**  
 Manami Nakagawa
 
-![The Covert Garden — Drawing Mode Demo](canvas/img/mat236-main-demo.gif)
+![The Convert Garden — Drawing Mode Demo](canvas/img/mat236-main-demo.gif)
 
 
 [Final Project Presentation Slide](https://docs.google.com/presentation/d/1i-mnxYx4zKHsXD-dwwyiUskzBBbhX42N6dJ0aDCsFKs/edit?usp=sharing)
@@ -21,7 +21,7 @@ Manami Nakagawa
 
 ### Concept and Original Goal
 
-*The Covert Garden* is an interactive generative artwork that turns traces of everyday creative activity into a gradually growing digital garden. Its starting point was a simple question: **What counts as growth?** When we make a drawing, presentation, or paper, we tend to focus on the final product. However, much of the work happens in less visible moments: pausing to think, changing direction, revising something, or returning after a break. I wanted to give those moments a visual presence, without judging whether they were efficient or successful.
+*The Convert Garden* is an interactive generative artwork that turns traces of everyday creative activity into a gradually growing digital garden. Its starting point was a simple question: **What counts as growth?** When we make a drawing, presentation, or paper, we tend to focus on the final product. However, much of the work happens in less visible moments: pausing to think, changing direction, revising something, or returning after a break. I wanted to give those moments a visual presence, without judging whether they were efficient or successful.
 
 I chose a garden as the metaphor because plants make growth visible over time. A flower does not have to appear immediately for something to be happening.
 
@@ -35,7 +35,7 @@ npm ci
 npm start
 ```
 
-![The Covert Garden — Drawing Mode Demo](canvas/img/demo-flower.gif)
+![The Convert Garden — Drawing Mode Demo](canvas/img/demo-flower.gif)
 
 
 My original proposal focused on freehand drawing. I built an interface with two canvases: a visible drawing surface and a second canvas showing the generative garden. The drawing was deliberately open-ended. Users could choose colors and brush sizes, erase, undo, and finish their drawing. Meanwhile, the garden responded to their actions rather than reproducing the exact picture they made.
@@ -65,7 +65,7 @@ For the newer monitoring experiments, I explored a custom Canvas 2D renderer. Th
 
 Leonardo Solaas's *Delirium Blooms* was a useful visual and conceptual reference, especially its separation of larger structures from fine detail. My own implementation does not reproduce its particle system; it explores a different way to combine curved petal surfaces with detailed marks.
 
-One of my main lessons was that **3D is not automatically more beautiful than 2D**. The custom 2D approach suited the visual direction I wanted better in these experiments, but that is not a general technical advantage of Canvas over Three.js. What mattered was how much control I had over silhouettes, variation, rendering, and the timing of growth.
+One of my main lessons was that 3D is not automatically more beautiful than 2D. The custom 2D approach suited the visual direction I wanted better in these experiments, but that is not a general technical advantage of Canvas over Three.js. What mattered was how much control I had over silhouettes, variation, rendering, and the timing of growth.
 
 ### Outcome, Limitations, and Future Work
 
@@ -82,7 +82,7 @@ However, while writing this reflection, I started to reconsider that decision. I
 I am also interested in a future user study inspired by projects such as *Tamagotchi* and *UbiFit Garden*: **Could watching a garden grow make people more willing to return to their creative work?** I would want to distinguish genuine enjoyment of the work from the external motivation of collecting flowers.
 
 
-Finally, the title is a wordplay on *Covent Garden* in London. I spent my undergraduate years in the UK, including the COVID period, and sometimes walked alone around that area. I like the thought that during those quiet, apparently uneventful periods, something might still have been growing in the background. That personal association is what I wanted to carry into *The Covert Garden*.
+Finally, the title is a wordplay on *Covent Garden* in London. I spent my undergraduate years in the UK, including the COVID period, and sometimes walked alone around that area. I like the thought that during those quiet, apparently uneventful periods, something might still have been growing in the background. That personal association is what I wanted to carry into *The Convert Garden*.
 
 ## How to Run
 
