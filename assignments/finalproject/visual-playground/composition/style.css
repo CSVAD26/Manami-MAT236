@@ -1,0 +1,16 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; color: #eee7dc; background: #131f1b; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(1130px, 100%); margin: auto; padding: 25px clamp(16px, 4vw, 50px) 38px; }
+header { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 18px; }
+header p { margin: 0 0 5px; font-size: .73rem; letter-spacing: .15em; text-transform: uppercase; color: #bac9bf; }
+h1 { font: normal clamp(2rem, 4.5vw, 3.65rem)/1 Georgia, serif; letter-spacing: -.04em; margin: 0; }
+a { color: #d5c9b9; font-size: .85rem; text-underline-offset: 4px; padding: 3px 0; }
+figure { margin: 0; }
+canvas { display: block; width: 100%; height: auto; background: #14221d; }
+figcaption { color: #b2c0b7; font-size: .82rem; margin-top: 12px; }
+:focus-visible { outline: 2px solid #ffb49a; outline-offset: 4px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 0 0 12px; font-size: .82rem; }
+select, button { min-height: 34px; padding: 4px 10px; font: inherit; color: inherit; background: #24372f; border: 1px solid #536a5c; border-radius: 3px; }
+button { cursor: pointer; }
+button:hover { background: #344e40; }

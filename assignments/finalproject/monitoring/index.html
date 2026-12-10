@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ed">
+  <title>The Covert Garden · Monitoring</title>
+</head>
+<body>
+  <main>
+    <h1>The <em>Covert</em> Garden</h1>
+    <section class="chrome-mode" aria-labelledby="chrome-heading">
+      <h2 id="chrome-heading">Chrome Activity</h2>
+      <p>Choose what to watch in the Chrome extension, then press Start.</p>
+      <div class="folder-actions">
+        <button type="button" id="copy-code" disabled>Copy connection code</button>
+        <a href="./garden/" id="open-garden" target="covert-garden-window" rel="noopener">Open garden window</a>
+      </div>
+      <p id="chrome-status" role="status"></p>
+      <p id="chrome-signal" hidden></p>
+    </section>
+    <details class="folder-mode">
+      <summary>Folder Activity Mode</summary>
+      <form id="folder-controls">
+        <label for="project-folder">Project folder path</label>
+        <input id="project-folder" type="text" placeholder="/path/to/project" autocomplete="off" spellcheck="false" required>
+        <div class="folder-actions">
+          <button id="start-monitoring" type="submit">Start monitoring</button>
+          <button id="stop-monitoring" type="button" disabled>Stop monitoring</button>
+        </div>
+        <p id="folder-status" role="status"></p>
+      </form>
+    </details>
+  </main>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>

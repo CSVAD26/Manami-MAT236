@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f4ee">
+  <title>Visual Playground · The Covert Garden</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div>
+        <p class="project-name">The Covert Garden</p>
+        <h1>Visual Playground</h1>
+        <p class="intro">Three ways to grow a single bloom from the same seed and palette.</p>
+        <a class="composition-link" href="./composition/">Composition Study</a>
+      </div>
+      <form id="shared-controls" aria-label="Shared study controls">
+        <div class="palette" aria-label="Shared palette"></div>
+        <div class="seed-controls">
+          <label for="seed">Seed</label>
+          <input id="seed" name="seed" type="number" min="0" max="4294967295" step="1" value="236" required>
+          <button type="button" id="reset">Reset studies</button>
+        </div>
+      </form>
+    </header>
+    <section id="studies" aria-label="Bloom studies"></section>
+    <noscript><p>Enable JavaScript to generate the three bloom studies.</p></noscript>
+    <template id="study-template">
+      <article class="study">
+        <canvas width="720" height="720" role="img"></canvas>
+        <div class="study-text">
+          <h2></h2>
+          <p class="description"></p>
+          <div class="parameters"></div>
+        </div>
+      </article>
+    </template>
+  </main>
+</body>
+</html>

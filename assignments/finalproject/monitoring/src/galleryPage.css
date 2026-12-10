@@ -1,0 +1,38 @@
+.gallery {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: clamp(20px, 5vw, 72px);
+  color: #e1e9de;
+  background: #17231f;
+  font: 0.875rem system-ui, sans-serif;
+}
+.gallery-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  max-width: 1320px;
+  margin: 0 auto clamp(20px, 4vw, 44px);
+}
+.gallery-heading h1 { margin: 0; font: 400 clamp(2rem, 5vw, 4rem) Georgia, serif; }
+#garden-gallery-status { max-width: 1320px; margin-inline: auto; }
+#garden-gallery-status:empty { margin-block: 0; }
+.gallery-works {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  max-width: 1320px;
+  margin: 0 auto;
+  gap: clamp(12px, 3vw, 28px);
+}
+.gallery-works figure { margin: 0; }
+.gallery-works img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border: 1px solid #b8cebb30;
+  border-radius: 6px;
+  box-sizing: border-box;
+  background: #0d1715;
+}
+.gallery-works figcaption { margin-top: 8px; color: #b7c6ba; font-size: 0.8rem; }

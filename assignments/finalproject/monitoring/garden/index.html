@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d1715">
+  <title>The Covert Garden · Activity Garden</title>
+</head>
+<body>
+  <div id="ambient-garden"></div>
+  <div class="garden-tools" aria-label="Garden controls" role="group" hidden>
+    <button class="garden-control" id="garden-reset" type="button" title="Save this garden and start again">Reset</button>
+    <button class="garden-control" id="garden-save" type="button" title="Save the current garden">Save</button>
+    <a class="garden-control" id="garden-gallery-link" href="../gallery/">Gallery</a>
+  </div>
+  <p id="garden-controls-status" role="status" hidden></p>
+  <p id="garden-error" role="status" hidden></p>
+  <script type="module" src="/src/ambientGarden.js"></script>
+</body>
+</html>

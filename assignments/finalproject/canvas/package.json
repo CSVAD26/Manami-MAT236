@@ -1,12 +1,13 @@
 {
-  "name": "the-covert-garden",
+  "name": "@covert-garden/canvas",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build --base=./",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1 --port 4174",
+    "start": "npm run build && npm run preview -- --open"
   },
   "dependencies": {
     "p5": "1.11.11",

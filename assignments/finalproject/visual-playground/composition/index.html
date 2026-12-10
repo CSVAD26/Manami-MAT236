@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131f1b">
+  <title>Composition Study · The Covert Garden</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p>The Covert Garden</p>
+        <h1>Composition Study</h1>
+      </div>
+      <a href="../">Visual Playground</a>
+    </header>
+    <div class="controls">
+      <label for="composition">Composition</label>
+      <select id="composition">
+        <option value="study">Study</option>
+        <option value="garden">Garden</option>
+      </select>
+      <label for="seed">Seed</label>
+      <select id="seed"></select>
+      <button id="playback" type="button">Play growth</button>
+    </div>
+    <figure>
+      <canvas width="1200" height="840" role="img" aria-label="An asymmetrical botanical composition with a folded blue and coral bloom, two smaller forms, and curved stems on a dark forest ground."></canvas>
+      <figcaption>Seed <span id="caption-seed">236</span></figcaption>
+    </figure>
+  </main>
+</body>
+</html>

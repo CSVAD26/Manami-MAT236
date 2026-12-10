@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "The Covert Garden",
+  "version": "1.0.5",
+  "description": "Grow The Covert Garden from activity on the sites you choose.",
+  "minimum_chrome_version": "120",
+  "permissions": ["alarms", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "optional_host_permissions": [
+    "https://*.overleaf.com/*",
+    "https://docs.google.com/*",
+    "https://dl.acm.org/*"
+  ],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "The Covert Garden" }
+}
